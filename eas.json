@@ -1,0 +1,13 @@
+{
+  "build": {
+    "preview": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "preview"
+    },
+    "production": {
+      "environment": "production",
+      "autoIncrement": true
+    }
+  }
+}
