@@ -27,6 +27,12 @@ Install the Android native toolchain first. For iOS use `corepack pnpm exec expo
 
 ## Standalone Android APK
 
+### Download ScanBite for Android
+
+Download the current test APK from the [ScanBite Android release](https://github.com/dipal0708/scanbite-mobile/releases/download/v1.0.0-android-test2/ScanBite-Android.apk), or scan this QR code on your Android phone.
+
+![QR code to download the ScanBite Android APK](assets/android-download-qr.png)
+
 To build an installable APK with Expo EAS, follow the [account and signing setup](AGENTS.md#deploy-android-or-ios-with-expo-eas) and run `npx eas-cli@latest build --platform android --profile apk`. The `apk` profile embeds the Render URL and the JavaScript bundle. Install the downloaded APK on an Android device. Metro is only needed for the development client.
 
 For a local Windows build with JDK 17 and the Android SDK configured, run these commands in PowerShell. The generated Expo project uses a test signing key by default. Use the signed production profile for store distribution.
