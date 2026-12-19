@@ -1,60 +1,45 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Linking } from 'react-native';
 import { useCameraPermissions } from 'expo-camera';
 import { validBarcode } from '@scanbite/contracts';
-import type { ScanSession } from '@scanbite/contracts/session';
+import { haptic } from '../ui';
 
-const permissionError = 'Camera access is unavailable. Type the barcode instead.';
-
-export function useBarcodeScanner(scan: ScanSession) {
-  const [permission, requestPermission] = useCameraPermissions();
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [inputVisible, setInputVisible] = useState(false);
-  const [input, setInput] = useState('');
-  const acceptingScans = useRef(false);
-
-  async function openCamera() {
-    setInputVisible(true);
+export function useBarcodeScanner(active: boolean, onRead: (code: string) => void) {
+  const [permission, requestPermission, checkPermission] = useCameraPermissions();
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  const [error, setError] = useState('');
+  const accepting = useRef(false);
+  const cameraOpen = Boolean(active && foreground && permission?.granted && !error);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      setForeground(state === 'active');
+      if (state === 'active')
+        void checkPermission().catch(() => setError('Could not check camera access.'));
+      else accepting.current = false;
+    });
+    return () => sub.remove();
+  }, [checkPermission]);
+  useEffect(() => {
+    accepting.current = cameraOpen;
+    return () => {
+      accepting.current = false;
+    };
+  }, [cameraOpen]);
+  function readBarcode(data: string) {
+    if (!accepting.current || !validBarcode(data)) return;
+    accepting.current = false;
+    haptic();
+    onRead(data);
+  }
+  async function request() {
+    setError('');
     try {
-      const access = permission?.granted ? permission : await requestPermission();
-      if (!access.granted) {
-        scan.setError(permissionError);
-        return;
-      }
-      acceptingScans.current = true;
-      setCameraOpen(true);
+      if (permission?.granted) await checkPermission();
+      else if (permission?.canAskAgain === false) await Linking.openSettings();
+      else await requestPermission();
     } catch {
-      scan.setError(permissionError);
+      setError('Camera unavailable. Upload a photo or enter a barcode.');
     }
   }
-
-  function closeCamera() {
-    // Several frames can arrive before React unmounts the camera.
-    acceptingScans.current = false;
-    setCameraOpen(false);
-  }
-
-  function readBarcode(data: string) {
-    if (!acceptingScans.current || !validBarcode(data)) return;
-    closeCamera();
-    setInput(data);
-    void scan.lookup(data);
-  }
-
-  function reset() {
-    closeCamera();
-    setInputVisible(false);
-    setInput('');
-  }
-
-  return {
-    cameraOpen,
-    openCamera,
-    closeCamera,
-    readBarcode,
-    inputVisible,
-    setInputVisible,
-    input,
-    setInput,
-    reset,
-  };
+  return { cameraOpen, readBarcode, request, error, setError, permission };
 }

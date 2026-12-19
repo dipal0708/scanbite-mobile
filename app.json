@@ -3,6 +3,14 @@
     "name": "ScanBite",
     "slug": "scanbite",
     "scheme": "scanbite",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#FAF8F2",
+    "splash": {
+      "backgroundColor": "#FAF8F2",
+      "image": "./assets/splash.png",
+      "resizeMode": "contain"
+    },
     "ios": {
       "bundleIdentifier": "com.scanbite.mobile"
     },
@@ -11,6 +19,12 @@
     },
     "plugins": [
       "expo-router",
+      "expo-font",
+      [
+        "expo-local-authentication",
+        { "faceIDPermission": "Use Face ID to unlock your ScanBite session." }
+      ],
+      ["expo-secure-store", { "faceIDPermission": "Use Face ID to unlock your ScanBite session." }],
       [
         "expo-camera",
         {

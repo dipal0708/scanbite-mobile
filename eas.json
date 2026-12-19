@@ -1,5 +1,14 @@
 {
   "build": {
+    "apk": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://scanbite-api-n1ay.onrender.com"
+      }
+    },
     "preview": {
       "developmentClient": true,
       "distribution": "internal",

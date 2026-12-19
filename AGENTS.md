@@ -4,15 +4,17 @@
 
 This Expo and React Native app scans barcodes, captures or picks label photos and recognizes text on the device with ML Kit. Users review the text, choose a diet and request analysis, portions and alternatives from the API.
 
-| Change                                          | Start here                                                                      |
-| ----------------------------------------------- | ------------------------------------------------------------------------------- |
-| Navigation and scan stages                      | `app/_layout.tsx` and `app/index.tsx`                                           |
-| Camera, photo picker and barcode handling       | `src/scan/CaptureControls.tsx` and `src/scan/useBarcodeScanner.ts`              |
-| Review, results and styling                     | `src/scan/LabelReview.tsx`, `src/scan/ScanResults.tsx` and `src/scan/styles.ts` |
-| Session state, API calls and OCR edits          | `contracts/session.ts`, `contracts/client.ts` and `contracts/use-label.ts`      |
-| Native identity, permissions and build profiles | `app.json` and `eas.json`                                                       |
+| Change                                           | Start here                                                                 |
+| ------------------------------------------------ | -------------------------------------------------------------------------- |
+| Navigation and scan stages                       | `app/_layout.tsx` and `app/index.tsx`                                      |
+| Camera, photo picker and barcode handling        | `src/scan/CaptureControls.tsx` and `src/scan/useBarcodeScanner.ts`         |
+| Review, results and styling                      | `src/scan/LabelReview.tsx`, `src/scan/ScanResults.tsx` and `src/ui.tsx`    |
+| Login, onboarding, user preferences and sessions | `src/Auth.tsx`, `src/Profile.tsx` and `src/api.ts`                         |
+| Dashboard, history and diary                     | `src/Tracking.tsx`                                                         |
+| Session state, API calls and OCR edits           | `contracts/session.ts`, `contracts/client.ts` and `contracts/use-label.ts` |
+| Native identity, permissions and build profiles  | `app.json` and `eas.json`                                                  |
 
-Keep photos on the device. Preserve manual entry when camera access is denied. Ignore cancelled OCR results and protect user edits. Nutrition rules belong in the API. Coordinate shared `contracts/` changes with scanbite-web and check the deployed API supports any new fields before releasing.
+Keep label photos on the device. For food estimates only, obtain explicit consent before transmitting a compressed photo to the API. Profile photos are opt-in. Preserve manual entry when camera access is denied. Ignore cancelled OCR results and protect user edits. Nutrition rules belong in the API. Coordinate shared `contracts/` changes with scanbite-web and check the deployed API supports any new fields before releasing.
 
 ## Develop and verify
 
@@ -22,6 +24,8 @@ Copy `.env.example` to `.env`. Set `EXPO_PUBLIC_API_URL` to a reachable API, usi
 
 ```sh
 corepack pnpm test
+corepack pnpm test:mobile
+corepack pnpm lint
 corepack pnpm typecheck
 corepack pnpm format:check
 corepack pnpm bundle
@@ -39,12 +43,13 @@ Use the tested revision of `dipal0708/scanbite-mobile`. The steps use the [EAS C
 4. Select the platform and profile below. The `preview` profile builds an internal development client. Install it on a registered test device where required, start Metro with `corepack pnpm dev` and verify the local `.env` matches the intended test API. The `production` profile builds a signed store artifact and enables automatic build number increments.
 5. For release, use the appropriate store developer account. Select the exact tested production build when submitting. Confirm the target track or listing before upload.
 
-| Target           | Build command                                                      |
-| ---------------- | ------------------------------------------------------------------ |
-| Android internal | `npx eas-cli@latest build --platform android --profile preview`    |
-| iOS internal     | `npx eas-cli@latest build --platform ios --profile preview`        |
-| Android store    | `npx eas-cli@latest build --platform android --profile production` |
-| iOS store        | `npx eas-cli@latest build --platform ios --profile production`     |
+| Target                               | Build command                                                      |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| Android internal                     | `npx eas-cli@latest build --platform android --profile preview`    |
+| Standalone Android APK on Render API | `npx eas-cli@latest build --platform android --profile apk`        |
+| iOS internal                         | `npx eas-cli@latest build --platform ios --profile preview`        |
+| Android store                        | `npx eas-cli@latest build --platform android --profile production` |
+| iOS store                            | `npx eas-cli@latest build --platform ios --profile production`     |
 
 ### Store submission
 
