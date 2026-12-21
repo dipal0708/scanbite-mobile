@@ -69,6 +69,7 @@ export function serving(scan: SavedScan) {
   return kcal != null ? value(kcal, 'kcal') + ' per serving' : 'Serving kcal unknown';
 }
 const Ring = Animated.createAnimatedComponent(Circle);
+const BodyHighlight = Animated.createAnimatedComponent(Circle);
 function Score({ score }: { score: number }) {
   const n = useSharedValue(0);
   useEffect(() => {
@@ -111,6 +112,53 @@ const bodyPoints = {
   muscles: { x: 60, y: 161, text: 'Muscles' },
   bones: { x: 110, y: 243, text: 'Bones' },
 } as const;
+
+function BodyMarker({
+  x,
+  y,
+  text,
+  label: areaLabel,
+  active,
+  onPress,
+}: {
+  x: number;
+  y: number;
+  text: string;
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const reduce = useReducedMotion();
+  const radius = useSharedValue(active ? 22 : 16);
+  useEffect(() => {
+    radius.value = withTiming(active ? 22 : 16, {
+      duration: bodyAnimationDuration(reduce),
+    });
+  }, [active, radius, reduce]);
+  const props = useAnimatedProps(() => ({ r: radius.value }));
+  return (
+    <G
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={copy.showArea(areaLabel)}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+    >
+      <Circle cx={x} cy={y} r={22} fill="transparent" />
+      <BodyHighlight
+        cx={x}
+        cy={y}
+        animatedProps={props}
+        fill={active ? '#63B88A' : 'white'}
+        stroke="#214A38"
+        strokeWidth={2}
+      />
+      <SvgText x={x} y={y + 3} textAnchor="middle" fontSize={9} fill="#10251C">
+        {text}
+      </SvgText>
+    </G>
+  );
+}
 
 function BodyMeter({
   today,
@@ -168,6 +216,13 @@ function BodyGraph({ data }: { data: BodyPreview }) {
   const nutrient = data.nutrients.find((entry) => entry.key === selected);
   if (!area || !nutrient) return null;
   const current = view === 'today' ? nutrient.today : nutrient.ifEaten;
+  const sharePercent =
+    nutrient.reference.status === 'known' &&
+    nutrient.reference.value !== null &&
+    current.status === 'known' &&
+    current.value !== null
+      ? Math.round((current.value / nutrient.reference.value) * 100)
+      : null;
   const lead =
     nutrient.item.value == null
       ? copy.unknownItem(copy.nutrientName(selected))
@@ -230,26 +285,15 @@ function BodyGraph({ data }: { data: BodyPreview }) {
           if (!pos) return null;
           const active = entry.nutrient === selected;
           return (
-            <G
+            <BodyMarker
               key={entry.area}
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel={copy.showArea(entry.label)}
-              accessibilityState={{ selected: active }}
+              x={pos.x}
+              y={pos.y}
+              text={copy.marker[entry.area]}
+              label={entry.label}
+              active={active}
               onPress={() => setSelected(entry.nutrient)}
-            >
-              <Circle
-                cx={pos.x}
-                cy={pos.y}
-                r={22}
-                fill={active ? '#63B88A' : 'white'}
-                stroke="#214A38"
-                strokeWidth={2}
-              />
-              <SvgText x={pos.x} y={pos.y + 3} textAnchor="middle" fontSize={9} fill="#10251C">
-                {copy.marker[entry.area]}
-              </SvgText>
-            </G>
+            />
           );
         })}
       </Svg>
@@ -298,10 +342,29 @@ function BodyGraph({ data }: { data: BodyPreview }) {
       </Copy>
       {current.status === 'no_confirmed_intake' ? <Copy>{copy.noConfirmedIntake}</Copy> : null}
       {current.status === 'partial' ? <Copy>{copy.partialIntake}</Copy> : null}
+      {sharePercent !== null && nutrient.reference.source ? (
+        <>
+          <Copy strong>{copy.dailyShare(sharePercent, nutrient.reference.source.name)}</Copy>
+          <Copy size={12} muted>
+            {copy.shareIsNotOrganEffect}
+          </Copy>
+        </>
+      ) : null}
       {view === 'ifEaten' ? (
         <Copy>{copy.ifEatenAmount(value(nutrient.item.value, nutrient.unit))}</Copy>
       ) : null}
       {nutrient.reference.status === 'unknown' ? <Copy>{copy.noReference}</Copy> : null}
+      {nutrient.reference.status === 'known' && nutrient.reference.source ? (
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(nutrient.reference.source!.url)}
+          style={{ minHeight: 44, justifyContent: 'center' }}
+        >
+          <Copy>
+            {copy.dailyReference}: {nutrient.reference.source.name}
+          </Copy>
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="link"
         onPress={() => void Linking.openURL(area.source.url)}

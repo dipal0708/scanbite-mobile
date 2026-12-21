@@ -19,6 +19,10 @@ export const bodyGraphCopy = {
   ifEatenAmount: (amount: string) => `If you eat this: ${amount} from this item.`,
   noReference: 'Daily reference not available for this age and market.',
   source: 'Source',
+  dailyReference: 'Daily reference',
+  dailyShare: (percent: number, reference: string) => `${percent}% of the ${reference}.`,
+  shareIsNotOrganEffect:
+    'This is a nutrient share of a daily reference, not a percentage of the organ affected.',
   readAloud: 'Read aloud',
   readAloudHint: 'Uses your phone’s screen reader voice.',
   replay: 'Replay animation',
