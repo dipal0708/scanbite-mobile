@@ -6,7 +6,7 @@
     "dev": "expo start --dev-client",
     "bundle": "expo export --platform android --platform ios --max-workers 2",
     "typecheck": "tsc --noEmit",
-    "test": "node --test contracts/*.test.mjs",
+    "test": "node --test contracts/*.test.mjs src/scan/*.test.mjs",
     "test:mobile": "jest --runInBand",
     "lint": "eslint app src tests",
     "format": "prettier --write .",

@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Alert, Image, View } from 'react-native';
+import { AccessibilityInfo, Alert, Image, Linking, Pressable, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useQuery } from '@tanstack/react-query';
-import { Heart, Plus, ScanLine, Sparkles, Trash2 } from 'lucide-react-native';
+import { Heart, Plus, ScanLine, Sparkles, Trash2, RotateCcw, Volume2 } from 'lucide-react-native';
 import Animated, {
   FadeInDown,
+  useAnimatedStyle,
   useAnimatedProps,
   useSharedValue,
+  useReducedMotion,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
-import { goals, type Goal, type Nutrition } from '@scanbite/contracts';
+import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import { goals, type BodyPreview, type Goal, type Nutrition } from '@scanbite/contracts';
 import { api, invalidate, localDay, type SavedScan, type Swaps } from '../api';
+import { bodyAnimationDuration, bodyMeterScale } from './bodyGraph';
 import {
   Action,
   Card,
@@ -99,64 +102,234 @@ function Score({ score }: { score: number }) {
     </View>
   );
 }
-function BodyEffects({ item }: { item: SavedScan }) {
-  const { nutrition, assessment } = item.analysis;
-  const concerns = assessment?.concerns ?? [];
-  const has = (text: string) => concerns.some((concern) => concern.toLowerCase().includes(text));
-  const per100 = (key: string) => nutrition.find((n) => n.key === key && n.basis === '100g');
-  const notes: { title: string; text: string }[] = [];
-  const sodium = per100('sodium');
-  const saturatedFat = per100('saturatedFat');
-  const energy = per100('energy');
-  const addedSugar = per100('addedSugar');
-  if (has('sodium') && sodium)
-    notes.push({
-      title: 'Blood pressure and heart',
-      text: `The label reports ${value(sodium.value, 'mg')} sodium per 100 g. Regularly eating a lot of sodium can raise blood pressure and increase heart and blood-vessel risk.`,
-    });
-  if (has('saturated fat') && saturatedFat)
-    notes.push({
-      title: 'Cholesterol and heart',
-      text: `The label reports ${value(saturatedFat.value, 'g')} saturated fat per 100 g. Eating a lot of saturated fat often can raise LDL cholesterol and increase heart-disease risk.`,
-    });
-  if (has('energy') && energy)
-    notes.push({
-      title: 'Body weight over time',
-      text: `This food has ${value(energy.value, 'kcal')} per 100 g. If you regularly eat more energy than your body uses, it can lead to weight gain; portion size and your overall diet matter.`,
-    });
-  if (has('total sugar') && addedSugar && addedSugar.value > 0)
-    notes.push({
-      title: 'Teeth',
-      text: `The label reports ${value(addedSugar.value, 'g')} added sugar per 100 g. Frequent exposure to sugary foods can contribute to tooth decay.`,
-    });
-  if (!notes.length && item.source !== 'photo') return null;
+
+const bodyPoints = {
+  heart: { x: 113, y: 116, text: 'Heart' },
+  teeth: { x: 110, y: 38, text: 'Teeth' },
+  gut: { x: 110, y: 158, text: 'Gut' },
+  muscles: { x: 60, y: 161, text: 'Muscles' },
+  bones: { x: 110, y: 243, text: 'Bones' },
+} as const;
+
+function BodyMeter({
+  today,
+  next,
+  showNext,
+  replay,
+}: {
+  today: number | null;
+  next: number | null;
+  showNext: boolean;
+  replay: number;
+}) {
+  const reduce = useReducedMotion();
+  const scale = bodyMeterScale(today, next, showNext);
+  const initial = scale?.initial ?? 0;
+  const target = scale?.target ?? 0;
+  const width = useSharedValue(initial);
+  useEffect(() => {
+    if (reduce) width.value = target;
+    else {
+      width.value = initial;
+      width.value = withTiming(target, { duration: bodyAnimationDuration(false) });
+    }
+  }, [initial, reduce, replay, target, width]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: width.value }] }));
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`Bar compares Today ${value(today)} and If you eat this ${value(next)}. It is not a daily limit.`}
+      style={{ height: 12, overflow: 'hidden', borderRadius: 8, backgroundColor: '#DCE8DE' }}
+    >
+      <Animated.View
+        style={[
+          {
+            height: 12,
+            width: '100%',
+            borderRadius: 8,
+            backgroundColor: '#168152',
+            transformOrigin: 'left center',
+          },
+          style,
+        ]}
+      />
+    </View>
+  );
+}
+
+function BodyGraph({ data }: { data: BodyPreview }) {
+  const [view, setView] = useState<'today' | 'ifEaten'>('today');
+  const [selected, setSelected] = useState('sodium');
+  const [replay, setReplay] = useState(0);
+  const p = usePalette();
+  const area = data.bodyAreas.find((entry) => entry.nutrient === selected);
+  const nutrient = data.nutrients.find((entry) => entry.key === selected);
+  if (!area || !nutrient) return null;
+  const current = view === 'today' ? nutrient.today : nutrient.ifEaten;
+  const lead =
+    nutrient.item.value == null
+      ? `The amount of ${label(selected).toLowerCase()} is not available on this label.`
+      : `This portion adds ${value(nutrient.item.value, nutrient.unit)} of ${label(selected).toLowerCase()}.`;
+  const spoken = [lead, area.sentence, area.nuance].filter(Boolean).join(' ');
   return (
     <Card>
-      <Title size={20}>Possible effects over time</Title>
-      <Copy>
-        One serving does not predict harm to a body part. These are general effects linked to
-        regularly eating a lot of certain nutrients. ScanBite only uses values it could read from
-        this scan.
-      </Copy>
-      {notes.length ? (
-        notes.map((note) => (
-          <View key={note.title}>
-            <Copy strong>{note.title}</Copy>
-            <Copy>{note.text}</Copy>
-          </View>
-        ))
+      <Title size={20}>Your day and this food</Title>
+      <Copy>Choose a body area to see its nutrition details.</Copy>
+      <Row wrap>
+        {(
+          [
+            ['today', 'Today'],
+            ['ifEaten', 'Today + this item'],
+          ] as const
+        ).map(([key, text]) => (
+          <Pressable
+            key={key}
+            accessibilityRole="button"
+            accessibilityState={{ selected: view === key }}
+            onPress={() => setView(key)}
+            style={{
+              minHeight: 44,
+              minWidth: 100,
+              justifyContent: 'center',
+              paddingHorizontal: 16,
+              borderRadius: 22,
+              backgroundColor: view === key ? forest : p.tint,
+            }}
+          >
+            <Copy strong style={{ color: view === key ? 'white' : p.text }}>
+              {text}
+            </Copy>
+          </Pressable>
+        ))}
+      </Row>
+      <Svg
+        width="100%"
+        height={330}
+        viewBox="0 0 220 320"
+        accessibilityLabel="Interactive body area diagram"
+      >
+        <Circle cx={110} cy={34} r={23} fill="#E9F0F5" stroke="#496879" strokeWidth={2} />
+        <Path
+          d="M85 63Q110 52 135 63L151 150L137 171L132 262H119L110 184L101 262H88L83 171L69 150Z"
+          fill="#E9F0F5"
+          stroke="#496879"
+          strokeWidth={2}
+        />
+        <Path
+          d="M84 70L60 163M136 70L160 163M98 263L94 310M122 263L126 310"
+          stroke="#496879"
+          strokeWidth={15}
+          strokeLinecap="round"
+        />
+        {data.bodyAreas.map((entry) => {
+          const pos = bodyPoints[entry.area];
+          if (!pos) return null;
+          const active = entry.nutrient === selected;
+          return (
+            <G
+              key={entry.area}
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel={`Show ${entry.label}`}
+              accessibilityState={{ selected: active }}
+              onPress={() => setSelected(entry.nutrient)}
+            >
+              <Circle
+                cx={pos.x}
+                cy={pos.y}
+                r={22}
+                fill={active ? '#63B88A' : 'white'}
+                stroke="#214A38"
+                strokeWidth={2}
+              />
+              <SvgText x={pos.x} y={pos.y + 3} textAnchor="middle" fontSize={9} fill="#10251C">
+                {pos.text}
+              </SvgText>
+            </G>
+          );
+        })}
+      </Svg>
+      <Row wrap>
+        {data.bodyAreas.map((entry) => (
+          <Pressable
+            key={entry.area}
+            accessibilityRole="button"
+            accessibilityState={{ selected: entry.nutrient === selected }}
+            accessibilityLabel={`Show ${entry.label} information`}
+            onPress={() => setSelected(entry.nutrient)}
+            style={{
+              minHeight: 44,
+              justifyContent: 'center',
+              paddingHorizontal: 14,
+              borderRadius: 22,
+              backgroundColor: entry.nutrient === selected ? '#DCECDD' : p.tint,
+            }}
+          >
+            <Copy>{entry.label}</Copy>
+          </Pressable>
+        ))}
+      </Row>
+      <Title size={17}>{area.label}</Title>
+      <Copy strong>{lead}</Copy>
+      <Copy>{area.sentence}</Copy>
+      {area.nuance ? <Copy>{area.nuance}</Copy> : null}
+      {nutrient.today.value !== null && nutrient.ifEaten.value !== null ? (
+        <>
+          <BodyMeter
+            today={nutrient.today.value}
+            next={nutrient.ifEaten.value}
+            showNext={view === 'ifEaten'}
+            replay={replay}
+          />
+          <Copy size={12} muted>
+            Bar compares these two amounts only; it is not a daily limit.
+          </Copy>
+        </>
       ) : (
-        <Copy>
-          A photo estimate only includes the food, portion and calories. It cannot check sodium,
-          added sugar or saturated fat. Scan the nutrition label for a clearer explanation.
-        </Copy>
+        <Copy>Comparison unavailable because a nutrient amount is unknown.</Copy>
       )}
-      <Copy size={12} muted>
-        General guidance: World Health Organization and American Heart Association.
+      <Copy strong>
+        {view === 'today' ? 'Today' : 'Today + this item'}:{' '}
+        {current.value == null ? 'Unknown' : value(current.value, nutrient.unit)}
       </Copy>
+      {current.status === 'no_confirmed_intake' ? <Copy>No confirmed intake today.</Copy> : null}
+      {current.status === 'partial' ? (
+        <Copy>Some diary entries do not include this nutrient.</Copy>
+      ) : null}
+      {view === 'ifEaten' ? (
+        <Copy>If you eat this: {value(nutrient.item.value, nutrient.unit)} from this item.</Copy>
+      ) : null}
+      {nutrient.reference.status === 'unknown' ? (
+        <Copy>Daily reference not available for this age and market.</Copy>
+      ) : null}
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => void Linking.openURL(area.source.url)}
+        style={{ minHeight: 44, justifyContent: 'center' }}
+      >
+        <Copy>Source: {area.source.name}</Copy>
+      </Pressable>
+      <Row wrap>
+        <Action
+          icon={Volume2}
+          kind="ghost"
+          label="Read aloud"
+          onPress={() => AccessibilityInfo.announceForAccessibility(spoken)}
+        />
+        <Action
+          icon={RotateCcw}
+          kind="ghost"
+          label="Replay animation"
+          disabled={view !== 'ifEaten' || nutrient.ifEaten.value == null}
+          onPress={() => setReplay((n) => n + 1)}
+        />
+      </Row>
+      <Notice text="Education only. This graph does not diagnose or predict health effects." />
     </Card>
   );
 }
+
 export function Comparison({
   first,
   second,
@@ -384,16 +557,26 @@ export function ScanResults({ item, image, back, edit, another, diary, compare, 
   const preview = useQuery({
     queryKey: ['portion', item.id || item.createdAt, unit, amount],
     queryFn: async () => {
-      if (item.id)
-        return (
-          await api<{ totals: Record<string, number | null> }>(
+      if (item.id) {
+        const [result, body] = await Promise.all([
+          api<{ totals: Record<string, number | null> }>(
             '/scans/history/' + item.id + '/portion',
             portion,
-          )
-        ).totals;
+          ),
+          api<BodyPreview>('/scans/history/' + item.id + '/body-preview', {
+            ...portion,
+            date: localDay(),
+          }),
+        ]);
+        return { totals: result.totals, body };
+      }
       return {
-        energy: (await api<{ kcal: number | null }>('/calories', { ...payload(item), ...portion }))
-          .kcal,
+        totals: {
+          energy: (
+            await api<{ kcal: number | null }>('/calories', { ...payload(item), ...portion })
+          ).kcal,
+        },
+        body: undefined,
       };
     },
     enabled: false,
@@ -497,11 +680,11 @@ export function ScanResults({ item, image, back, edit, another, diary, compare, 
           {preview.data ? (
             <>
               <Title color="white" size={27}>
-                {preview.data.energy == null
+                {preview.data.totals.energy == null
                   ? 'Calories unknown'
-                  : value(preview.data.energy, 'kcal')}
+                  : value(preview.data.totals.energy, 'kcal')}
               </Title>
-              {Object.entries(preview.data)
+              {Object.entries(preview.data.totals)
                 .filter(([k, v]) => k !== 'energy' && v != null)
                 .map(([k, v]) => (
                   <Copy key={k} style={{ color: 'white' }}>
@@ -510,6 +693,7 @@ export function ScanResults({ item, image, back, edit, another, diary, compare, 
                 ))}
             </>
           ) : null}
+          {preview.data?.body ? <BodyGraph data={preview.data.body} /> : null}
         </Card>
       </Animated.View>
       {item.id ? (
@@ -567,7 +751,6 @@ export function ScanResults({ item, image, back, edit, another, diary, compare, 
           </Copy>
         </Card>
       ) : null}
-      <BodyEffects item={item} />
       <Card>
         <Title size={20}>Nutrition facts</Title>
         <Row wrap>
