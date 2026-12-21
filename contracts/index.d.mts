@@ -85,6 +85,15 @@ export type BodyPreview = {
   date: string;
   item: { name: string; amount: number; unit: string; estimated: boolean };
   nutrients: BodyPreviewNutrient[];
+  bodyAreas: {
+    nutrient: string;
+    area: 'heart' | 'teeth' | 'gut' | 'muscles' | 'bones';
+    label: string;
+    sentence: string;
+    nuance?: string;
+    source: { name: string; url: string };
+  }[];
+  bodyContentNeedsExpertReview: true;
 };
 export const sample: Scan;
 export const goals: Record<Goal, string>;
