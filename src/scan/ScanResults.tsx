@@ -15,6 +15,7 @@ import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { goals, type BodyPreview, type Goal, type Nutrition } from '@scanbite/contracts';
 import { api, invalidate, localDay, type SavedScan, type Swaps } from '../api';
 import { bodyAnimationDuration, bodyMeterScale } from './bodyGraph';
+import { bodyGraphCopy as copy } from '../locales/en';
 import {
   Action,
   Card,
@@ -139,7 +140,7 @@ function BodyMeter({
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`Bar compares Today ${value(today)} and If you eat this ${value(next)}. It is not a daily limit.`}
+      accessibilityLabel={copy.comparisonLabel(value(today), value(next))}
       style={{ height: 12, overflow: 'hidden', borderRadius: 8, backgroundColor: '#DCE8DE' }}
     >
       <Animated.View
@@ -169,18 +170,25 @@ function BodyGraph({ data }: { data: BodyPreview }) {
   const current = view === 'today' ? nutrient.today : nutrient.ifEaten;
   const lead =
     nutrient.item.value == null
-      ? `The amount of ${label(selected).toLowerCase()} is not available on this label.`
-      : `This portion adds ${value(nutrient.item.value, nutrient.unit)} of ${label(selected).toLowerCase()}.`;
-  const spoken = [lead, area.sentence, area.nuance].filter(Boolean).join(' ');
+      ? copy.unknownItem(copy.nutrientName(selected))
+      : copy.itemAmount(value(nutrient.item.value, nutrient.unit), copy.nutrientName(selected));
+  const spoken = [
+    lead,
+    area.sentence,
+    area.nuance,
+    `${view === 'today' ? copy.today : copy.todayPlus}: ${current.value == null ? copy.unknown : value(current.value, nutrient.unit)}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
     <Card>
-      <Title size={20}>Your day and this food</Title>
-      <Copy>Choose a body area to see its nutrition details.</Copy>
+      <Title size={20}>{copy.title}</Title>
+      <Copy>{copy.intro}</Copy>
       <Row wrap>
         {(
           [
-            ['today', 'Today'],
-            ['ifEaten', 'Today + this item'],
+            ['today', copy.today],
+            ['ifEaten', copy.todayPlus],
           ] as const
         ).map(([key, text]) => (
           <Pressable
@@ -203,12 +211,7 @@ function BodyGraph({ data }: { data: BodyPreview }) {
           </Pressable>
         ))}
       </Row>
-      <Svg
-        width="100%"
-        height={330}
-        viewBox="0 0 220 320"
-        accessibilityLabel="Interactive body area diagram"
-      >
+      <Svg width="100%" height={330} viewBox="0 0 220 320" accessibilityLabel={copy.svgTitle}>
         <Circle cx={110} cy={34} r={23} fill="#E9F0F5" stroke="#496879" strokeWidth={2} />
         <Path
           d="M85 63Q110 52 135 63L151 150L137 171L132 262H119L110 184L101 262H88L83 171L69 150Z"
@@ -231,7 +234,7 @@ function BodyGraph({ data }: { data: BodyPreview }) {
               key={entry.area}
               accessible
               accessibilityRole="button"
-              accessibilityLabel={`Show ${entry.label}`}
+              accessibilityLabel={copy.showArea(entry.label)}
               accessibilityState={{ selected: active }}
               onPress={() => setSelected(entry.nutrient)}
             >
@@ -244,7 +247,7 @@ function BodyGraph({ data }: { data: BodyPreview }) {
                 strokeWidth={2}
               />
               <SvgText x={pos.x} y={pos.y + 3} textAnchor="middle" fontSize={9} fill="#10251C">
-                {pos.text}
+                {copy.marker[entry.area]}
               </SvgText>
             </G>
           );
@@ -256,7 +259,7 @@ function BodyGraph({ data }: { data: BodyPreview }) {
             key={entry.area}
             accessibilityRole="button"
             accessibilityState={{ selected: entry.nutrient === selected }}
-            accessibilityLabel={`Show ${entry.label} information`}
+            accessibilityLabel={copy.showArea(entry.label)}
             onPress={() => setSelected(entry.nutrient)}
             style={{
               minHeight: 44,
@@ -283,49 +286,50 @@ function BodyGraph({ data }: { data: BodyPreview }) {
             replay={replay}
           />
           <Copy size={12} muted>
-            Bar compares these two amounts only; it is not a daily limit.
+            {copy.comparisonHint}
           </Copy>
         </>
       ) : (
-        <Copy>Comparison unavailable because a nutrient amount is unknown.</Copy>
+        <Copy>{copy.comparisonUnavailable}</Copy>
       )}
       <Copy strong>
-        {view === 'today' ? 'Today' : 'Today + this item'}:{' '}
-        {current.value == null ? 'Unknown' : value(current.value, nutrient.unit)}
+        {view === 'today' ? copy.today : copy.todayPlus}:{' '}
+        {current.value == null ? copy.unknown : value(current.value, nutrient.unit)}
       </Copy>
-      {current.status === 'no_confirmed_intake' ? <Copy>No confirmed intake today.</Copy> : null}
-      {current.status === 'partial' ? (
-        <Copy>Some diary entries do not include this nutrient.</Copy>
-      ) : null}
+      {current.status === 'no_confirmed_intake' ? <Copy>{copy.noConfirmedIntake}</Copy> : null}
+      {current.status === 'partial' ? <Copy>{copy.partialIntake}</Copy> : null}
       {view === 'ifEaten' ? (
-        <Copy>If you eat this: {value(nutrient.item.value, nutrient.unit)} from this item.</Copy>
+        <Copy>{copy.ifEatenAmount(value(nutrient.item.value, nutrient.unit))}</Copy>
       ) : null}
-      {nutrient.reference.status === 'unknown' ? (
-        <Copy>Daily reference not available for this age and market.</Copy>
-      ) : null}
+      {nutrient.reference.status === 'unknown' ? <Copy>{copy.noReference}</Copy> : null}
       <Pressable
         accessibilityRole="link"
         onPress={() => void Linking.openURL(area.source.url)}
         style={{ minHeight: 44, justifyContent: 'center' }}
       >
-        <Copy>Source: {area.source.name}</Copy>
+        <Copy>
+          {copy.source}: {area.source.name}
+        </Copy>
       </Pressable>
       <Row wrap>
         <Action
           icon={Volume2}
           kind="ghost"
-          label="Read aloud"
+          label={copy.readAloud}
           onPress={() => AccessibilityInfo.announceForAccessibility(spoken)}
         />
         <Action
           icon={RotateCcw}
           kind="ghost"
-          label="Replay animation"
+          label={copy.replay}
           disabled={view !== 'ifEaten' || nutrient.ifEaten.value == null}
           onPress={() => setReplay((n) => n + 1)}
         />
       </Row>
-      <Notice text="Education only. This graph does not diagnose or predict health effects." />
+      <Copy size={12} muted>
+        {copy.readAloudHint}
+      </Copy>
+      <Notice text={copy.education} />
     </Card>
   );
 }
@@ -671,7 +675,7 @@ export function ScanResults({ item, image, back, edit, another, diary, compare, 
             />
           </Row>
           <Action
-            label="Calculate calories"
+            label={copy.calculate}
             disabled={!valid}
             loading={preview.isFetching}
             onPress={() => void preview.refetch()}

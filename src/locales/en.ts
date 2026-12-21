@@ -1,0 +1,36 @@
+export const bodyGraphCopy = {
+  title: 'Your day and this food',
+  intro: 'Explore what is in your confirmed diary and what this portion would add.',
+  svgTitle: 'Body areas with nutrition information',
+  today: 'Today',
+  todayPlus: 'Today + this item',
+  itemAmount: (amount: string, nutrient: string) =>
+    `This portion adds ${amount} of ${nutrient.toLowerCase()}.`,
+  unknownItem: (nutrient: string) =>
+    `The amount of ${nutrient.toLowerCase()} is not available on this label.`,
+  showArea: (label: string) => `Show ${label} information`,
+  unknown: 'Unknown',
+  comparisonUnavailable: 'Comparison unavailable because a nutrient amount is unknown.',
+  comparisonLabel: (today: string, next: string) =>
+    `Bar compares Today ${today} and If you eat this ${next}. It is not a daily limit.`,
+  comparisonHint: 'Bar compares these two amounts only; it is not a daily limit.',
+  noConfirmedIntake: 'No confirmed intake today.',
+  partialIntake: 'Some diary entries do not include this nutrient.',
+  ifEatenAmount: (amount: string) => `If you eat this: ${amount} from this item.`,
+  noReference: 'Daily reference not available for this age and market.',
+  source: 'Source',
+  readAloud: 'Read aloud',
+  readAloudHint: 'Uses your phone’s screen reader voice.',
+  replay: 'Replay animation',
+  education: 'Education only. This graph does not diagnose or predict health effects.',
+  calculate: 'Calculate nutrition and body preview',
+  marker: { heart: 'Heart', teeth: 'Teeth', gut: 'Gut', muscles: 'Muscles', bones: 'Bones' },
+  nutrientName: (key: string) =>
+    ({
+      sodium: 'Sodium',
+      sugar: 'Sugar',
+      fiber: 'Fibre',
+      protein: 'Protein',
+      calcium: 'Calcium',
+    })[key as 'sodium' | 'sugar' | 'fiber' | 'protein' | 'calcium'] ?? key,
+};
