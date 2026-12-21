@@ -3,7 +3,12 @@ import { Alert, Image, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useQuery } from '@tanstack/react-query';
 import { Heart, Plus, ScanLine, Sparkles, Trash2 } from 'lucide-react-native';
-import Animated, { useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, {
+  FadeInDown,
+  useAnimatedProps,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { goals, type Goal, type Nutrition } from '@scanbite/contracts';
 import { api, invalidate, localDay, type SavedScan, type Swaps } from '../api';
@@ -52,9 +57,12 @@ function value(n: number | null | undefined, unit = '') {
 export function serving(scan: SavedScan) {
   const n = scan.analysis.nutrition.find((v) => v.key === 'energy' && v.basis === 'serving');
   const kcal = n?.value ?? scan.servingKcal;
-  return kcal != null
-    ? (scan.source === 'photo' ? '≈ ' : '') + value(kcal, 'kcal') + ' / serving'
-    : 'Serving kcal unknown';
+  const weight = scan.analysis.nutrition.find(
+    (v) => v.key === 'servingWeight' && v.basis === 'serving',
+  )?.value;
+  if (scan.source === 'photo' && kcal != null)
+    return `About ${value(kcal, 'kcal')} for pictured portion${weight ? ` (~${value(weight, 'g')})` : ''}`;
+  return kcal != null ? value(kcal, 'kcal') + ' per serving' : 'Serving kcal unknown';
 }
 const Ring = Animated.createAnimatedComponent(Circle);
 function Score({ score }: { score: number }) {
@@ -89,6 +97,64 @@ function Score({ score }: { score: number }) {
         / 100
       </Copy>
     </View>
+  );
+}
+function BodyEffects({ item }: { item: SavedScan }) {
+  const { nutrition, assessment } = item.analysis;
+  const concerns = assessment?.concerns ?? [];
+  const has = (text: string) => concerns.some((concern) => concern.toLowerCase().includes(text));
+  const per100 = (key: string) => nutrition.find((n) => n.key === key && n.basis === '100g');
+  const notes: { title: string; text: string }[] = [];
+  const sodium = per100('sodium');
+  const saturatedFat = per100('saturatedFat');
+  const energy = per100('energy');
+  const addedSugar = per100('addedSugar');
+  if (has('sodium') && sodium)
+    notes.push({
+      title: 'Blood pressure and heart',
+      text: `The label reports ${value(sodium.value, 'mg')} sodium per 100 g. Regularly eating a lot of sodium can raise blood pressure and increase heart and blood-vessel risk.`,
+    });
+  if (has('saturated fat') && saturatedFat)
+    notes.push({
+      title: 'Cholesterol and heart',
+      text: `The label reports ${value(saturatedFat.value, 'g')} saturated fat per 100 g. Eating a lot of saturated fat often can raise LDL cholesterol and increase heart-disease risk.`,
+    });
+  if (has('energy') && energy)
+    notes.push({
+      title: 'Body weight over time',
+      text: `This food has ${value(energy.value, 'kcal')} per 100 g. If you regularly eat more energy than your body uses, it can lead to weight gain; portion size and your overall diet matter.`,
+    });
+  if (has('total sugar') && addedSugar && addedSugar.value > 0)
+    notes.push({
+      title: 'Teeth',
+      text: `The label reports ${value(addedSugar.value, 'g')} added sugar per 100 g. Frequent exposure to sugary foods can contribute to tooth decay.`,
+    });
+  if (!notes.length && item.source !== 'photo') return null;
+  return (
+    <Card>
+      <Title size={20}>Possible effects over time</Title>
+      <Copy>
+        One serving does not predict harm to a body part. These are general effects linked to
+        regularly eating a lot of certain nutrients. ScanBite only uses values it could read from
+        this scan.
+      </Copy>
+      {notes.length ? (
+        notes.map((note) => (
+          <View key={note.title}>
+            <Copy strong>{note.title}</Copy>
+            <Copy>{note.text}</Copy>
+          </View>
+        ))
+      ) : (
+        <Copy>
+          A photo estimate only includes the food, portion and calories. It cannot check sodium,
+          added sugar or saturated fat. Scan the nutrition label for a clearer explanation.
+        </Copy>
+      )}
+      <Copy size={12} muted>
+        General guidance: World Health Organization and American Heart Association.
+      </Copy>
+    </Card>
   );
 }
 export function Comparison({
@@ -164,7 +230,7 @@ export function SmartSwap({
   alternative?: (code: string, camera: boolean) => void;
 }) {
   const [goal, setGoal] = useState<Goal>('addedSugar'),
-    [requested, setRequested] = useState(false),
+    [requested, setRequested] = useState(true),
     [compare, setCompare] = useState(-1);
   const swaps = useQuery({
     queryKey: ['swaps', item.id || item.createdAt, goal],
@@ -176,100 +242,113 @@ export function SmartSwap({
     retry: false,
   });
   return (
-    <Card style={{ backgroundColor: lavender }}>
-      <Row>
-        <Sparkles color={forest} />
-        <Title color={forest} size={22} style={{ flex: 1 }}>
-          Smart Swap
-        </Title>
-        <Image
-          source={require('../../assets/swap.jpg')}
-          style={{ width: 65, height: 65, borderRadius: 23 }}
-        />
-      </Row>
-      <Copy style={{ color: forest }}>Pick your priority for a comparison.</Copy>
-      <Row wrap>
-        {Object.entries(goals).map(([key, v]) => (
-          <Pill
-            key={key}
-            label={v}
-            active={key === goal}
-            onPress={() => {
-              setGoal(key as Goal);
-              setRequested(false);
-              setCompare(-1);
-            }}
+    <Animated.View entering={FadeInDown.duration(420)}>
+      <Card style={{ backgroundColor: lavender }}>
+        <Row>
+          <Sparkles color={forest} />
+          <Title color={forest} size={22} style={{ flex: 1 }}>
+            Similar options
+          </Title>
+          <Image
+            source={require('../../assets/swap.jpg')}
+            style={{ width: 65, height: 65, borderRadius: 23 }}
           />
-        ))}
-      </Row>
-      <Action
-        label="Find alternatives"
-        kind="green"
-        loading={swaps.isFetching}
-        onPress={() => {
-          if (requested) void swaps.refetch();
-          else setRequested(true);
-        }}
-      />
-      {requested ? (
-        <>
-          <Notice text={swaps.error?.message} />
-          {swaps.data?.ideas.map((v) => (
-            <Copy key={v} style={{ color: forest }}>
-              {v}
-            </Copy>
+        </Row>
+        <Copy style={{ color: forest }}>
+          Suggestions to help you choose an option with {goals[goal].toLowerCase()}. Product
+          comparisons use matching label data when available.
+        </Copy>
+        <Row wrap>
+          {Object.entries(goals).map(([key, v]) => (
+            <Pill
+              key={key}
+              label={v}
+              active={key === goal}
+              onPress={() => {
+                setGoal(key as Goal);
+                setRequested(false);
+                setCompare(-1);
+              }}
+            />
           ))}
-          {swaps.data?.swaps.map((s, i) => (
-            <View key={s.name + i} style={{ gap: 9 }}>
-              {s.imageUrl ? (
-                <Image
-                  source={{ uri: s.imageUrl }}
-                  style={{ height: 104, borderRadius: 12 }}
-                  resizeMode="contain"
-                />
-              ) : null}
-              <Title color={forest} size={20}>
-                {s.name}
-              </Title>
-              <Copy strong style={{ color: forest }}>
-                {label(s.to.key)} · {s.from.value} → {s.to.value} {s.to.unit} per {s.to.basis}
+        </Row>
+        <Action
+          label={requested ? 'Refresh options' : 'Find alternatives'}
+          kind="green"
+          loading={swaps.isFetching}
+          onPress={() => {
+            if (requested) void swaps.refetch();
+            else setRequested(true);
+          }}
+        />
+        {requested ? (
+          <>
+            {swaps.isFetching && !swaps.data ? (
+              <Copy style={{ color: forest }}>Finding options…</Copy>
+            ) : null}
+            <Notice text={swaps.error?.message} />
+            {swaps.data && !swaps.data.swaps.length && !swaps.data.ideas.length ? (
+              <Copy style={{ color: forest }}>No verified similar option found for this goal.</Copy>
+            ) : null}
+            {swaps.data?.ideas.map((v) => (
+              <Copy key={v} style={{ color: forest }}>
+                {item.source === 'photo' && /\b(?:chips?|crisps?|namkeen)\b/i.test(item.name)
+                  ? `For a similar snack, try ${v}. Check the package and portion: calories, added sugar, oil and salt vary. This is an idea, not a verified nutrition comparison.`
+                  : `Try ${v}. This is a general food idea, not a verified product comparison.`}
               </Copy>
-              <Copy style={{ color: forest }}>{s.explanation}</Copy>
-              <Copy size={13} style={{ color: forest }}>
-                {s.source} · {String(s.retrievedAt).slice(0, 10)}
-              </Copy>
-              <Action
-                label={compare === i ? 'Hide comparison' : 'Compare'}
-                onPress={() => setCompare(compare === i ? -1 : i)}
-              />
-              {compare === i ? (
-                <Comparison
-                  first={item}
-                  second={{ name: s.name, nutrition: s.nutrition ?? [s.to] }}
+            ))}
+            {swaps.data?.swaps.map((s, i) => (
+              <View key={s.name + i} style={{ gap: 9 }}>
+                {s.imageUrl ? (
+                  <Image
+                    source={{ uri: s.imageUrl }}
+                    style={{ height: 104, borderRadius: 12 }}
+                    resizeMode="contain"
+                  />
+                ) : null}
+                <Title color={forest} size={20}>
+                  {s.name}
+                </Title>
+                <Copy strong style={{ color: forest }}>
+                  {label(s.to.key)} · {s.from.value} → {s.to.value} {s.to.unit} per {s.to.basis}
+                </Copy>
+                <Copy style={{ color: forest }}>{s.explanation}</Copy>
+                <Copy size={13} style={{ color: forest }}>
+                  {s.source} · {String(s.retrievedAt).slice(0, 10)}
+                </Copy>
+                <Action
+                  label={compare === i ? 'Hide comparison' : 'Compare'}
+                  onPress={() => setCompare(compare === i ? -1 : i)}
                 />
-              ) : null}
-              {alternative ? (
-                <>
-                  <Action
-                    kind="ghost"
-                    label="Scan this alternative"
-                    onPress={() => alternative(s.barcode ?? '', true)}
+                {compare === i ? (
+                  <Comparison
+                    first={item}
+                    second={{ name: s.name, nutrition: s.nutrition ?? [s.to] }}
                   />
-                  <Action
-                    kind="ghost"
-                    label="Enter alternative barcode"
-                    onPress={() => alternative(s.barcode ?? '', false)}
-                  />
-                </>
-              ) : null}
-            </View>
-          ))}
-        </>
-      ) : null}
-      <Copy size={12} style={{ color: forest }}>
-        Check the label for allergens before choosing a swap.
-      </Copy>
-    </Card>
+                ) : null}
+                {alternative ? (
+                  <>
+                    <Action
+                      kind="ghost"
+                      label="Scan this alternative"
+                      onPress={() => alternative(s.barcode ?? '', true)}
+                    />
+                    <Action
+                      kind="ghost"
+                      label="Enter alternative barcode"
+                      onPress={() => alternative(s.barcode ?? '', false)}
+                    />
+                  </>
+                ) : null}
+              </View>
+            ))}
+          </>
+        ) : null}
+        <Copy size={12} style={{ color: forest }}>
+          Check the label for allergens before choosing a swap.
+        </Copy>
+      </Card>
+    </Animated.View>
   );
 }
 type Props = {
@@ -371,66 +450,68 @@ export function ScanResults({ item, image, back, edit, another, diary, compare, 
       {estimated ? (
         <Notice text="Photo estimate. Check calories and portion size before logging." />
       ) : null}
-      <Card style={{ backgroundColor: forest }}>
-        <Copy style={{ color: lime }} strong>
-          {serving(item)}
-        </Copy>
-        <Row wrap>
-          {options.map(([text, n, u]) => (
+      <Animated.View entering={FadeInDown.duration(420)}>
+        <Card style={{ backgroundColor: forest }}>
+          <Copy style={{ color: lime }} strong>
+            {serving(item)}
+          </Copy>
+          <Row wrap>
+            {options.map(([text, n, u]) => (
+              <Pill
+                key={text}
+                label={text}
+                active={unit === u && Number(amount) === n}
+                onPress={() => {
+                  setAmount(String(n));
+                  setUnit(u);
+                }}
+              />
+            ))}
+          </Row>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Quantity"
+                lightLabel
+                style={{ fontSize: 19 }}
+                keyboardType="decimal-pad"
+                value={amount}
+                onChangeText={setAmount}
+              />
+            </View>
             <Pill
-              key={text}
-              label={text}
-              active={unit === u && Number(amount) === n}
-              onPress={() => {
-                setAmount(String(n));
-                setUnit(u);
-              }}
+              label={unit === 'grams' ? 'Grams' : unit === 'millilitres' ? 'ml' : 'Servings'}
+              active
+              onPress={() =>
+                setUnit(unit === 'servings' ? (liquid ? 'millilitres' : 'grams') : 'servings')
+              }
             />
-          ))}
-        </Row>
-        <Row>
-          <View style={{ flex: 1 }}>
-            <Field
-              label="Quantity"
-              lightLabel
-              style={{ fontSize: 19 }}
-              keyboardType="decimal-pad"
-              value={amount}
-              onChangeText={setAmount}
-            />
-          </View>
-          <Pill
-            label={unit === 'grams' ? 'Grams' : unit === 'millilitres' ? 'ml' : 'Servings'}
-            active
-            onPress={() =>
-              setUnit(unit === 'servings' ? (liquid ? 'millilitres' : 'grams') : 'servings')
-            }
+          </Row>
+          <Action
+            label="Calculate calories"
+            disabled={!valid}
+            loading={preview.isFetching}
+            onPress={() => void preview.refetch()}
           />
-        </Row>
-        <Action
-          label="Calculate calories"
-          disabled={!valid}
-          loading={preview.isFetching}
-          onPress={() => void preview.refetch()}
-        />
-        <Notice text={preview.error?.message} />
-        {preview.data ? (
-          <>
-            <Title color="white" size={27}>
-              {preview.data.energy == null
-                ? 'Calories unknown'
-                : value(preview.data.energy, 'kcal')}
-            </Title>
-            {Object.entries(preview.data)
-              .filter(([k, v]) => k !== 'energy' && v != null)
-              .map(([k, v]) => (
-                <Copy key={k} style={{ color: 'white' }}>
-                  {label(k)} · {value(v, nutrition.find((n) => n.key === k)?.unit)}
-                </Copy>
-              ))}
-          </>
-        ) : null}
-      </Card>
+          <Notice text={preview.error?.message} />
+          {preview.data ? (
+            <>
+              <Title color="white" size={27}>
+                {preview.data.energy == null
+                  ? 'Calories unknown'
+                  : value(preview.data.energy, 'kcal')}
+              </Title>
+              {Object.entries(preview.data)
+                .filter(([k, v]) => k !== 'energy' && v != null)
+                .map(([k, v]) => (
+                  <Copy key={k} style={{ color: 'white' }}>
+                    {label(k)} · {value(v, nutrition.find((n) => n.key === k)?.unit)}
+                  </Copy>
+                ))}
+            </>
+          ) : null}
+        </Card>
+      </Animated.View>
       {item.id ? (
         <Action
           label={added ? 'View food diary' : 'Add to food diary'}
@@ -486,6 +567,7 @@ export function ScanResults({ item, image, back, edit, another, diary, compare, 
           </Copy>
         </Card>
       ) : null}
+      <BodyEffects item={item} />
       <Card>
         <Title size={20}>Nutrition facts</Title>
         <Row wrap>

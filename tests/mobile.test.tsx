@@ -172,14 +172,20 @@ test('a bottle is logged in ml only after confirmation and a retry keeps the sam
       ],
     },
   };
-  const calls = jest
-    .fn()
-    .mockResolvedValueOnce(response(tokens))
-    .mockRejectedValueOnce(new Error('connection lost'))
-    .mockResolvedValue(response({}));
+  const calls = jest.fn().mockResolvedValueOnce(response(tokens));
   global.fetch = calls;
   await login('/auth/login', {});
-  calls.mockClear();
+  const diaryCalls = jest
+    .fn()
+    .mockRejectedValueOnce(new Error('connection lost'))
+    .mockResolvedValue(response({}));
+  const swapCalls = jest.fn().mockResolvedValue(response({ swaps: [], ideas: [] }));
+  calls.mockReset();
+  calls.mockImplementation((input, init) =>
+    String(input).includes('/recommendations/smart-swap')
+      ? swapCalls(input, init)
+      : diaryCalls(input, init),
+  );
   const dialog = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const diary = jest.fn();
   const noop = jest.fn();
@@ -201,7 +207,7 @@ test('a bottle is logged in ml only after confirmation and a retry keeps the sam
     const ask = () => fireEvent.press(screen.getByText('Add to food diary'));
     ask();
     expect(dialog.mock.calls[0][1]).toContain('1000 millilitres');
-    expect(calls).not.toHaveBeenCalled();
+    expect(diaryCalls).not.toHaveBeenCalled();
     const confirm = async () => {
       const buttons = dialog.mock.calls.at(-1)?.[2];
       const add = buttons?.find((button) => button.text === 'Add to diary');
@@ -215,15 +221,15 @@ test('a bottle is logged in ml only after confirmation and a retry keeps the sam
     await confirm();
     fireEvent.press(await screen.findByText('View food diary'));
     expect(diary).toHaveBeenCalledTimes(1);
-    expect(calls).toHaveBeenCalledTimes(2);
-    expect(calls.mock.calls[0][0]).toMatch(/\/diary$/);
-    expect(JSON.parse(calls.mock.calls[0][1].body)).toMatchObject({
+    expect(diaryCalls).toHaveBeenCalledTimes(2);
+    expect(diaryCalls.mock.calls[0][0]).toMatch(/\/diary$/);
+    expect(JSON.parse(diaryCalls.mock.calls[0][1].body)).toMatchObject({
       scanId: item.id,
       amount: 1000,
       unit: 'millilitres',
       requestId: expect.any(String),
     });
-    expect(calls.mock.calls[1][1].body).toBe(calls.mock.calls[0][1].body);
+    expect(diaryCalls.mock.calls[1][1].body).toBe(diaryCalls.mock.calls[0][1].body);
   } finally {
     dialog.mockRestore();
   }
