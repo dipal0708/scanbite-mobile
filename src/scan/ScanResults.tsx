@@ -14,7 +14,7 @@ import Animated, {
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { goals, type BodyPreview, type Goal, type Nutrition } from '@scanbite/contracts';
 import { api, invalidate, localDay, type SavedScan, type Swaps } from '../api';
-import { bodyAnimationDuration, bodyMeterScale } from './bodyGraph';
+import { bodyAnimationDuration, bodyMeterScale, bodyOverviewValues } from './bodyGraph';
 import { bodyGraphCopy as copy } from '../locales/en';
 import {
   Action,
@@ -165,11 +165,13 @@ function BodyMeter({
   next,
   showNext,
   replay,
+  color = '#168152',
 }: {
   today: number | null;
   next: number | null;
   showNext: boolean;
   replay: number;
+  color?: string;
 }) {
   const reduce = useReducedMotion();
   const scale = bodyMeterScale(today, next, showNext);
@@ -197,7 +199,7 @@ function BodyMeter({
             height: 12,
             width: '100%',
             borderRadius: 8,
-            backgroundColor: '#168152',
+            backgroundColor: color,
             transformOrigin: 'left center',
           },
           style,
@@ -297,6 +299,107 @@ function BodyGraph({ data }: { data: BodyPreview }) {
           );
         })}
       </Svg>
+      <Title size={17}>{copy.overviewTitle}</Title>
+      <Copy size={13} muted>
+        {copy.overviewHint}
+      </Copy>
+      {data.bodyAreas.map((entry) => {
+        const item = data.nutrients.find((candidate) => candidate.key === entry.nutrient);
+        if (!item) return null;
+        const metrics = bodyOverviewValues(
+          item.today.value,
+          item.ifEaten.value,
+          item.reference.status === 'known' && item.ifEaten.status === 'known'
+            ? item.reference.value
+            : null,
+        );
+        const known = metrics.known;
+        const base = item.today.value ?? 0;
+        const after = item.ifEaten.value ?? 0;
+        const share = item.reference.status === 'known' ? metrics.referencePercent : null;
+        const barColor =
+          item.key === 'sodium'
+            ? '#BD4A13'
+            : item.key === 'sugar'
+              ? '#8152AD'
+              : item.key === 'protein'
+                ? '#2768AE'
+                : item.key === 'calcium'
+                  ? '#B27A15'
+                  : '#168152';
+        return (
+          <Pressable
+            key={entry.area}
+            accessibilityRole="button"
+            accessibilityState={{ selected: item.key === selected }}
+            accessibilityLabel={`${copy.showArea(entry.label)}. ${copy.nutrientName(item.key)}. ${known ? `${copy.todayAmount}: ${value(base, item.unit)}. ${copy.afterItem}: ${value(after, item.unit)}.` : copy.comparisonUnavailable}`}
+            onPress={() => setSelected(item.key)}
+            style={{
+              minHeight: 44,
+              padding: 12,
+              gap: 7,
+              borderRadius: 14,
+              backgroundColor: item.key === selected ? '#EAF2EA' : p.tint,
+              borderWidth: item.key === selected ? 1 : 0,
+              borderColor: forest,
+            }}
+          >
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Copy strong>{copy.nutrientName(item.key)}</Copy>
+              <Copy>{entry.label}</Copy>
+            </Row>
+            {known ? (
+              <>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Copy size={12}>
+                    {copy.todayAmount}: {value(base, item.unit)}
+                  </Copy>
+                  <Copy size={12} strong>
+                    {copy.afterItem}: {value(after, item.unit)}
+                  </Copy>
+                </Row>
+                <View style={{ position: 'relative' }}>
+                  <BodyMeter
+                    today={base}
+                    next={after}
+                    showNext={view === 'ifEaten'}
+                    replay={replay}
+                    color={barColor}
+                  />
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: `${metrics.todayPercent}%`,
+                      top: 0,
+                      bottom: 0,
+                      width: 3,
+                      backgroundColor: '#182821',
+                    }}
+                  />
+                </View>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Copy size={12} muted>
+                    {item.item.value === null
+                      ? copy.unknownItem(copy.nutrientName(item.key))
+                      : copy.adds(value(item.item.value, item.unit))}
+                  </Copy>
+                  {share !== null && item.reference.source ? (
+                    <Copy size={12} strong>
+                      {copy.dailyShare(share, item.reference.source.name)}
+                    </Copy>
+                  ) : null}
+                </Row>
+              </>
+            ) : (
+              <Copy>{copy.comparisonUnavailable}</Copy>
+            )}
+          </Pressable>
+        );
+      })}
+      <Copy size={12} muted>
+        {copy.comparisonHint}
+      </Copy>
       <Row wrap>
         {data.bodyAreas.map((entry) => (
           <Pressable

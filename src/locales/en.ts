@@ -1,6 +1,13 @@
 export const bodyGraphCopy = {
   title: 'Your day and this food',
   intro: 'Explore what is in your confirmed diary and what this portion would add.',
+  overviewTitle: 'What changes if you eat this?',
+  overviewHint:
+    'Each line shows your confirmed amount today, then the amount with this item added.',
+  adds: (amount: string) => `This item adds ${amount}.`,
+  afterItem: 'With this item',
+  todayAmount: 'Today',
+  detailSelect: 'Select a body area below for more detail.',
   svgTitle: 'Body areas with nutrition information',
   today: 'Today',
   todayPlus: 'Today + this item',
