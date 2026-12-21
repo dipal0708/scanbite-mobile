@@ -53,6 +53,39 @@ export type Swap = {
   explanation?: string;
   improvement: number;
 };
+export type BodyAmount = {
+  value: number | null;
+  status: 'known' | 'partial' | 'unknown' | 'no_confirmed_intake';
+  reason?: string;
+  source?: string[];
+  sources?: string[];
+  missingEntries?: number;
+};
+export type BodyPreviewNutrient = {
+  key: string;
+  unit: string;
+  role: 'limit' | 'target' | 'informational';
+  item: BodyAmount;
+  today: BodyAmount;
+  ifEaten: BodyAmount;
+  comparison: { referencePercent: number | null; status: 'known' | 'unknown'; reason?: string };
+  reference: {
+    value: number | null;
+    unit: string;
+    period: 'day';
+    role: 'limit' | 'target' | 'informational';
+    status: 'known' | 'unknown';
+    reason?: string;
+    ageGroup: string | null;
+    market: string;
+    source: { name: string; url: string } | null;
+  };
+};
+export type BodyPreview = {
+  date: string;
+  item: { name: string; amount: number; unit: string; estimated: boolean };
+  nutrients: BodyPreviewNutrient[];
+};
 export const sample: Scan;
 export const goals: Record<Goal, string>;
 export function validBarcode(code: string): boolean;
