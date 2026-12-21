@@ -133,6 +133,12 @@ export function LabelReview({ scan, details, update, back, submit, busy, add }: 
           />
         </Card>
       ) : null}
+      {details.images.length > 0 && scan.catalog ? (
+        <Notice text="Product matched by barcode. Compare the package text below with the catalog values before continuing." />
+      ) : null}
+      {details.images.length > 0 && !scan.catalog ? (
+        <Notice text="Text was read from this photo, but the product is not identified yet. Scan or enter the barcode from the same package for a catalog match, then check the recognized values." />
+      ) : null}
       {details.source === 'photo' ? (
         <Notice text="Estimated from a food photo. Check the portion and calories before continuing." />
       ) : null}

@@ -258,7 +258,9 @@ export function CaptureControls({
                       ? 'Hold the barcode inside the frame'
                       : mode === 'photo'
                         ? 'Capture one serving for a photo estimate'
-                        : 'Line up the text and tap capture'}
+                        : mode === 'ingredients'
+                          ? 'Fill the frame with the ingredient list. Keep the text sharp and glare-free.'
+                          : 'Fill the frame with the nutrition table. Keep the phone parallel and avoid glare.'}
                   </Copy>
                 </>
               ) : (

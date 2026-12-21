@@ -6,7 +6,7 @@ import { useFonts } from 'expo-font';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold';
-import { LayoutDashboard, ScanLine as ScanIcon, UserRound } from 'lucide-react-native';
+import { LayoutDashboard, LogIn, ScanLine as ScanIcon, UserRound } from 'lucide-react-native';
 import { useScan } from '@scanbite/contracts/session';
 import { randomUUID } from 'expo-crypto';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
@@ -90,6 +90,7 @@ export default function Home() {
 }
 function Nav({ page, go }: { page: Page; go: (p: Page) => void }) {
   const safe = useSafeAreaInsets();
+  const user = useAccount((state) => state.user);
   return (
     <Row
       style={{
@@ -110,7 +111,7 @@ function Nav({ page, go }: { page: Page; go: (p: Page) => void }) {
         [
           ['dashboard', 'Dashboard', LayoutDashboard],
           ['scan', 'Scan', ScanIcon],
-          ['profile', 'Profile', UserRound],
+          ['profile', user ? 'Profile' : 'Log in', user ? UserRound : LogIn],
         ] as const
       ).map(([target, name, Icon]) => {
         const central = target === 'scan',
@@ -124,6 +125,10 @@ function Nav({ page, go }: { page: Page; go: (p: Page) => void }) {
             style={{ alignItems: 'center', minWidth: 72, gap: 3 }}
             onPress={() => {
               haptic();
+              if (target === 'profile' && !user) {
+                useAccount.setState({ guest: false });
+                return;
+              }
               go(target);
             }}
           >

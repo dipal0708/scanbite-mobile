@@ -15,6 +15,11 @@
       "bundleIdentifier": "com.scanbite.mobile"
     },
     "android": {
+      "icon": "./assets/icon.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/scanbite-foreground.png",
+        "backgroundColor": "#092F20"
+      },
       "package": "com.scanbite.mobile"
     },
     "plugins": [
