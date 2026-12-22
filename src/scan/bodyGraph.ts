@@ -1,7 +1,20 @@
+import type { BodyPreview } from '@scanbite/contracts';
+
 export function bodyMeterScale(today: number | null, next: number | null, showNext: boolean) {
   if (today === null || next === null) return null;
   const max = Math.max(today, next, 1);
   return { initial: today / max, target: (showNext ? next : today) / max };
+}
+
+export function bodyFoodFacts(data: BodyPreview) {
+  const known = data.nutrients.filter(
+    (item) => item.item.status === 'known' && item.item.value !== null && item.item.value > 0,
+  );
+  return {
+    positives: known.filter((item) => item.role === 'target'),
+    considerations: known.filter((item) => item.role === 'limit'),
+    hasSugar: known.some((item) => item.key === 'sugar' || item.key === 'addedSugar'),
+  };
 }
 
 export const bodyAnimationDuration = (reducedMotion: boolean) => (reducedMotion ? 0 : 650);

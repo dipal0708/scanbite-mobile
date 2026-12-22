@@ -8,6 +8,18 @@ export const bodyGraphCopy = {
   afterItem: 'With this item',
   todayAmount: 'Today',
   detailSelect: 'Select a body area below for more detail.',
+  factsTitle: 'Pros and things to consider',
+  pros: 'Nutrients this portion provides',
+  considerations: 'Amounts to keep in mind',
+  provides: (amount: string, nutrient: string) => `Provides ${amount} ${nutrient.toLowerCase()}.`,
+  contains: (amount: string, nutrient: string) => `Contains ${amount} ${nutrient.toLowerCase()}.`,
+  noPositiveFacts: 'No positive nutrient amounts are available on this label.',
+  noConsiderationFacts: 'No listed amounts are available for these nutrients.',
+  estimateNote: 'Photo estimate. Check the package label for exact amounts.',
+  liverContextTitle: 'Fatty liver: general information',
+  liverContext:
+    'NIDDK says researchers are studying whether diets high in fructose may increase fatty-liver risk. Sugar amounts on a label do not identify fructose. This scan cannot say that this food will cause fatty liver or predict your personal risk.',
+  healthSource: 'NIDDK: Symptoms and causes of NAFLD/NASH',
   svgTitle: 'Body areas with nutrition information',
   today: 'Today',
   todayPlus: 'Today + this item',
@@ -40,8 +52,27 @@ export const bodyGraphCopy = {
     ({
       sodium: 'Sodium',
       sugar: 'Sugar',
+      addedSugar: 'Added sugar',
+      saturatedFat: 'Saturated fat',
       fiber: 'Fibre',
       protein: 'Protein',
       calcium: 'Calcium',
-    })[key as 'sodium' | 'sugar' | 'fiber' | 'protein' | 'calcium'] ?? key,
+      iron: 'Iron',
+      potassium: 'Potassium',
+      vitaminC: 'Vitamin C',
+      vitaminD: 'Vitamin D',
+    })[
+      key as
+        | 'sodium'
+        | 'sugar'
+        | 'addedSugar'
+        | 'saturatedFat'
+        | 'fiber'
+        | 'protein'
+        | 'calcium'
+        | 'iron'
+        | 'potassium'
+        | 'vitaminC'
+        | 'vitaminD'
+    ] ?? key,
 };

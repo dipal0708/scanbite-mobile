@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bodyAnimationDuration, bodyMeterScale, bodyOverviewValues } from './bodyGraph.ts';
+import {
+  bodyAnimationDuration,
+  bodyFoodFacts,
+  bodyMeterScale,
+  bodyOverviewValues,
+} from './bodyGraph.ts';
 
 test('body graph compares the confirmed and if-eaten values without guessing missing amounts', () => {
   assert.deepEqual(bodyMeterScale(500, 650, true), { initial: 500 / 650, target: 1 });
@@ -22,4 +27,24 @@ test('mobile overview only shows sourced daily shares when both amounts are know
   });
   assert.equal(bodyOverviewValues(null, 86, 100).known, false);
   assert.equal(bodyOverviewValues(55, 86, null).referencePercent, null);
+});
+
+test('mobile food facts exclude unknown and zero amounts', () => {
+  const facts = bodyFoodFacts({
+    nutrients: [
+      { key: 'fiber', role: 'target', item: { value: 3, status: 'known' } },
+      { key: 'sodium', role: 'limit', item: { value: 120, status: 'known' } },
+      { key: 'sugar', role: 'limit', item: { value: null, status: 'unknown' } },
+      { key: 'protein', role: 'target', item: { value: 0, status: 'known' } },
+    ],
+  });
+  assert.deepEqual(
+    facts.positives.map((item) => item.key),
+    ['fiber'],
+  );
+  assert.deepEqual(
+    facts.considerations.map((item) => item.key),
+    ['sodium'],
+  );
+  assert.equal(facts.hasSugar, false);
 });

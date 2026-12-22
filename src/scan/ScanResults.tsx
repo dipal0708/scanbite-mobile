@@ -14,7 +14,12 @@ import Animated, {
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { goals, type BodyPreview, type Goal, type Nutrition } from '@scanbite/contracts';
 import { api, invalidate, localDay, type SavedScan, type Swaps } from '../api';
-import { bodyAnimationDuration, bodyMeterScale, bodyOverviewValues } from './bodyGraph';
+import {
+  bodyAnimationDuration,
+  bodyFoodFacts,
+  bodyMeterScale,
+  bodyOverviewValues,
+} from './bodyGraph';
 import { bodyGraphCopy as copy } from '../locales/en';
 import {
   Action,
@@ -213,7 +218,9 @@ function BodyGraph({ data }: { data: BodyPreview }) {
   const [view, setView] = useState<'today' | 'ifEaten'>('today');
   const [selected, setSelected] = useState('sodium');
   const [replay, setReplay] = useState(0);
+  const [showLiverContext, setShowLiverContext] = useState(false);
   const p = usePalette();
+  const foodFacts = bodyFoodFacts(data);
   const area = data.bodyAreas.find((entry) => entry.nutrient === selected);
   const nutrient = data.nutrients.find((entry) => entry.key === selected);
   if (!area || !nutrient) return null;
@@ -394,6 +401,73 @@ function BodyGraph({ data }: { data: BodyPreview }) {
       <Copy size={12} muted>
         {copy.comparisonHint}
       </Copy>
+      <Title size={17}>{copy.factsTitle}</Title>
+      {data.item.estimated ? <Copy>{copy.estimateNote}</Copy> : null}
+      <Row wrap>
+        <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
+          <Copy strong>{copy.pros}</Copy>
+          {foodFacts.positives.length ? (
+            foodFacts.positives.map((item) => (
+              <Copy key={item.key}>
+                • {copy.provides(value(item.item.value!, item.unit), copy.nutrientName(item.key))}
+              </Copy>
+            ))
+          ) : (
+            <Copy>{copy.noPositiveFacts}</Copy>
+          )}
+        </View>
+        <View style={{ flex: 1, minWidth: 220, gap: 6 }}>
+          <Copy strong>{copy.considerations}</Copy>
+          {foodFacts.considerations.length ? (
+            foodFacts.considerations.map((item) => {
+              const share =
+                item.reference.status === 'known' &&
+                item.reference.value !== null &&
+                item.reference.value > 0
+                  ? Math.round((item.item.value! / item.reference.value) * 100)
+                  : null;
+              return (
+                <Copy key={item.key}>
+                  • {copy.contains(value(item.item.value!, item.unit), copy.nutrientName(item.key))}
+                  {share !== null && item.reference.source
+                    ? ` ${copy.dailyShare(share, item.reference.source.name)}`
+                    : ''}
+                </Copy>
+              );
+            })
+          ) : (
+            <Copy>{copy.noConsiderationFacts}</Copy>
+          )}
+        </View>
+      </Row>
+      {foodFacts.hasSugar ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showLiverContext }}
+            onPress={() => setShowLiverContext((shown) => !shown)}
+            style={{ minHeight: 44, justifyContent: 'center' }}
+          >
+            <Copy strong>{copy.liverContextTitle}</Copy>
+          </Pressable>
+          {showLiverContext ? (
+            <>
+              <Copy>{copy.liverContext}</Copy>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() =>
+                  void Linking.openURL(
+                    'https://www.niddk.nih.gov/health-information/liver-disease/nafld-nash/symptoms-causes',
+                  )
+                }
+                style={{ minHeight: 44, justifyContent: 'center' }}
+              >
+                <Copy>{copy.healthSource}</Copy>
+              </Pressable>
+            </>
+          ) : null}
+        </>
+      ) : null}
       <Row wrap>
         {data.bodyAreas.map((entry) => (
           <Pressable
