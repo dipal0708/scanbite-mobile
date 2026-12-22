@@ -129,7 +129,7 @@ function BodyMarker({
   onPress: () => void;
 }) {
   const reduce = useReducedMotion();
-  const radius = useSharedValue(active ? 22 : 16);
+  const radius = useSharedValue(14);
   useEffect(() => {
     radius.value = withTiming(active ? 22 : 16, {
       duration: bodyAnimationDuration(reduce),
@@ -359,13 +359,7 @@ function BodyGraph({ data }: { data: BodyPreview }) {
                   </Copy>
                 </Row>
                 <View style={{ position: 'relative' }}>
-                  <BodyMeter
-                    today={base}
-                    next={after}
-                    showNext={view === 'ifEaten'}
-                    replay={replay}
-                    color={barColor}
-                  />
+                  <BodyMeter today={base} next={after} showNext replay={replay} color={barColor} />
                   <View
                     pointerEvents="none"
                     style={{
