@@ -1,11 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  bodyGraphAmount,
   bodyAnimationDuration,
   bodyFoodFacts,
   bodyMeterScale,
   bodyOverviewValues,
 } from './bodyGraph.ts';
+
+test('repeated Today and preview toggles only select the matching server amount', () => {
+  const sodium = {
+    today: { value: 500, status: 'known' },
+    ifEaten: { value: 650, status: 'known' },
+  };
+  const views = ['today', 'ifEaten', 'today', 'ifEaten', 'today'];
+  assert.deepEqual(
+    views.map((view) => bodyGraphAmount(sodium, view).value),
+    [500, 650, 500, 650, 500],
+  );
+  assert.equal(sodium.today.value, 500);
+  assert.equal(sodium.ifEaten.value, 650);
+});
 
 test('body graph compares the confirmed and if-eaten values without guessing missing amounts', () => {
   assert.deepEqual(bodyMeterScale(500, 650, true), { initial: 500 / 650, target: 1 });

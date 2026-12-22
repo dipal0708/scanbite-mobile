@@ -1,4 +1,10 @@
-import type { BodyPreview } from '@scanbite/contracts';
+import type { BodyPreview, BodyPreviewNutrient } from '@scanbite/contracts';
+
+export type BodyGraphView = 'today' | 'ifEaten';
+
+export function bodyGraphAmount(nutrient: BodyPreviewNutrient, view: BodyGraphView) {
+  return view === 'today' ? nutrient.today : nutrient.ifEaten;
+}
 
 export function bodyMeterScale(today: number | null, next: number | null, showNext: boolean) {
   if (today === null || next === null) return null;

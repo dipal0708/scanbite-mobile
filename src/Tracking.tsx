@@ -11,6 +11,7 @@ import {
   Utensils,
 } from 'lucide-react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import type { BodyPreview } from '@scanbite/contracts';
 import {
   api,
   invalidate,
@@ -41,7 +42,7 @@ import {
   usePalette,
 } from './ui';
 import { macros } from './Profile';
-import { Comparison, serving, SmartSwap } from './scan/ScanResults';
+import { BodyGraph, Comparison, serving, SmartSwap } from './scan/ScanResults';
 
 export type Page =
   | 'scan'
@@ -382,6 +383,18 @@ function DiaryRow({ item }: { item: DiaryEntry & { estimated?: boolean } }) {
     [amount, setAmount] = useState(String(item.amount)),
     [unit, setUnit] = useState(item.unit),
     task = useAction();
+  const previewAmount = Number(amount);
+  const preview = useQuery({
+    queryKey: ['diary-body-preview', item.id, amount, unit],
+    queryFn: () =>
+      api<BodyPreview>('/scans/history/' + item.scanId + '/body-preview', {
+        date: item.date,
+        amount: previewAmount,
+        unit,
+        replaceDiaryId: item.id,
+      }),
+    enabled: edit && Number.isFinite(previewAmount) && previewAmount > 0 && previewAmount <= 100000,
+  });
   async function change(remove: boolean) {
     await api(
       '/diary/' + item.id,
@@ -416,6 +429,8 @@ function DiaryRow({ item }: { item: DiaryEntry & { estimated?: boolean } }) {
               <Pill key={u} active={unit === u} label={u} onPress={() => setUnit(u)} />
             ))}
           </Row>
+          <Notice text={preview.error?.message} />
+          {preview.data ? <BodyGraph data={preview.data} replacingExisting /> : null}
           <Action
             label="Save portion"
             loading={task.busy}

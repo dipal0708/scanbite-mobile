@@ -179,13 +179,16 @@ test('a bottle is logged in ml only after confirmation and a retry keeps the sam
     .fn()
     .mockRejectedValueOnce(new Error('connection lost'))
     .mockResolvedValue(response({}));
+  const previewCalls = jest.fn().mockResolvedValue(response({ totals: { energy: null } }));
   const swapCalls = jest.fn().mockResolvedValue(response({ swaps: [], ideas: [] }));
   calls.mockReset();
-  calls.mockImplementation((input, init) =>
-    String(input).includes('/recommendations/smart-swap')
-      ? swapCalls(input, init)
-      : diaryCalls(input, init),
-  );
+  calls.mockImplementation((input, init) => {
+    const url = String(input);
+    if (url.includes('/recommendations/smart-swap')) return swapCalls(input, init);
+    if (url.endsWith('/diary')) return diaryCalls(input, init);
+    if (url.endsWith('/body-preview')) return Promise.resolve(response(null));
+    return previewCalls(input, init);
+  });
   const dialog = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const diary = jest.fn();
   const noop = jest.fn();
@@ -222,6 +225,7 @@ test('a bottle is logged in ml only after confirmation and a retry keeps the sam
     fireEvent.press(await screen.findByText('View food diary'));
     expect(diary).toHaveBeenCalledTimes(1);
     expect(diaryCalls).toHaveBeenCalledTimes(2);
+    expect(previewCalls).toHaveBeenCalled();
     expect(diaryCalls.mock.calls[0][0]).toMatch(/\/diary$/);
     expect(JSON.parse(diaryCalls.mock.calls[0][1].body)).toMatchObject({
       scanId: item.id,
