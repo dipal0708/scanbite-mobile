@@ -43,6 +43,8 @@ import {
 } from './ui';
 import { macros } from './Profile';
 import { BodyGraph, Comparison, serving, SmartSwap } from './scan/ScanResults';
+import { replacementPreviewReady } from './scan/bodyGraph';
+import { bodyGraphCopy as bodyCopy } from './locales/en';
 
 export type Page =
   | 'scan'
@@ -430,7 +432,11 @@ function DiaryRow({ item }: { item: DiaryEntry & { estimated?: boolean } }) {
             ))}
           </Row>
           <Notice text={preview.error?.message} />
-          {preview.data ? <BodyGraph data={preview.data} replacingExisting /> : null}
+          {preview.data && replacementPreviewReady(preview.data, item.id) ? (
+            <BodyGraph data={preview.data} replacingExisting />
+          ) : preview.data ? (
+            <Notice text={bodyCopy.editPreviewNeedsApi} />
+          ) : null}
           <Action
             label="Save portion"
             loading={task.busy}

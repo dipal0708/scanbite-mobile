@@ -6,6 +6,13 @@ export function bodyGraphAmount(nutrient: BodyPreviewNutrient, view: BodyGraphVi
   return view === 'today' ? nutrient.today : nutrient.ifEaten;
 }
 
+export function replacementPreviewReady(
+  data: Pick<BodyPreview, 'replacedDiaryId'> | undefined,
+  diaryId: string,
+) {
+  return data?.replacedDiaryId === diaryId;
+}
+
 export function bodyMeterScale(today: number | null, next: number | null, showNext: boolean) {
   if (today === null || next === null) return null;
   const max = Math.max(today, next, 1);

@@ -10,6 +10,8 @@ export const bodyGraphCopy = {
     'Today excludes the saved entry being edited. The second amount adds the changed portion once.',
   todayExcludingEntry: 'Today · excluding this entry',
   noOtherConfirmedIntake: 'No other confirmed intake for this day.',
+  editPreviewNeedsApi:
+    'The diary edit preview needs the latest API update. The saved diary entry has not changed.',
   adds: (amount: string) => `This item adds ${amount}.`,
   afterItem: 'With this item',
   todayAmount: 'Today',

@@ -83,6 +83,7 @@ export type BodyPreviewNutrient = {
 };
 export type BodyPreview = {
   date: string;
+  replacedDiaryId?: string | null;
   item: { name: string; amount: number; unit: string; estimated: boolean };
   nutrients: BodyPreviewNutrient[];
   bodyAreas: {

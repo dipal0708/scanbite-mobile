@@ -6,6 +6,7 @@ import {
   bodyFoodFacts,
   bodyMeterScale,
   bodyOverviewValues,
+  replacementPreviewReady,
 } from './bodyGraph.ts';
 
 test('repeated Today and preview toggles only select the matching server amount', () => {
@@ -20,6 +21,13 @@ test('repeated Today and preview toggles only select the matching server amount'
   );
   assert.equal(sodium.today.value, 500);
   assert.equal(sodium.ifEaten.value, 650);
+});
+
+test('diary edits require an API response that confirms replacement support', () => {
+  assert.equal(replacementPreviewReady({ replacedDiaryId: 'entry-1' }, 'entry-1'), true);
+  assert.equal(replacementPreviewReady({ replacedDiaryId: null }, 'entry-1'), false);
+  assert.equal(replacementPreviewReady({}, 'entry-1'), false);
+  assert.equal(replacementPreviewReady(undefined, 'entry-1'), false);
 });
 
 test('body graph compares the confirmed and if-eaten values without guessing missing amounts', () => {
