@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
+import { Picker } from '@react-native-picker/picker';
+import { heightOptions, heightParts, targetGuide } from '@scanbite/contracts';
+import { useCooldown } from '../contracts/use-cooldown';
+import { ReportSettings } from './Progress';
 import { Download, Fingerprint, LogOut, Pencil, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { File, Paths } from 'expo-file-system';
 import { shareAsync, isAvailableAsync } from 'expo-sharing';
-import * as Picker from 'expo-image-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -32,6 +36,7 @@ import {
   useAction,
   usePalette,
 } from './ui';
+const appLanguage = 'English';
 const diets = [
   'Vegetarian',
   'Vegan',
@@ -47,7 +52,8 @@ export const macros: { [key: string]: string } = {
   carbs: 'Carbs',
   fat: 'Fat',
   fiber: 'Fibre',
-  sugar: 'Sugar',
+  sugar: 'Total sugar',
+  addedSugar: 'Added sugar',
   sodium: 'Sodium',
 };
 function Select({
@@ -74,6 +80,83 @@ function Select({
     </Row>
   );
 }
+function MeasurementPicker({
+  label,
+  value,
+  change,
+  options,
+}: {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  const p = usePalette();
+  return (
+    <View style={{ gap: 6 }}>
+      <Copy strong size={14}>
+        {label}
+      </Copy>
+      <View
+        style={{ borderColor: p.line, borderWidth: 1, borderRadius: 16, backgroundColor: p.paper }}
+      >
+        <Picker
+          accessibilityLabel={label}
+          selectedValue={value}
+          onValueChange={change}
+          style={{ color: p.text }}
+          dropdownIconColor={p.text}
+          itemStyle={{ color: p.text }}
+        >
+          <Picker.Item label="Not set" value="" />
+          {options.map((item) => (
+            <Picker.Item key={item.value} label={item.label} value={item.value} />
+          ))}
+        </Picker>
+      </View>
+    </View>
+  );
+}
+
+function Verification({ user }: { user: User }) {
+  const [token, setToken] = useState('');
+  const { seconds, start } = useCooldown();
+  const task = useAction();
+  if (user.emailVerified) return <Copy strong>Email verified</Copy>;
+  return (
+    <Card>
+      <Title size={18}>Verify email</Title>
+      <Copy muted>Check {user.email} and your spam folder. Codes expire after 24 hours.</Copy>
+      <Field label="Code from email" autoCorrect={false} value={token} onChangeText={setToken} />
+      <Row wrap>
+        <Action
+          label="Verify"
+          disabled={!token.trim() || task.busy}
+          onPress={() =>
+            task.run(async () => {
+              await api('/auth/verify-email', { token: token.trim() });
+              useAccount.setState({ user: await api<User>('/users/me') });
+            })
+          }
+        />
+        <Action
+          kind="link"
+          label={seconds ? 'Resend in ' + seconds + 's' : 'Resend code'}
+          disabled={seconds > 0 || task.busy}
+          onPress={() =>
+            task.run(async () => {
+              const result = await api<{ retryAfter?: number }>('/auth/resend-verification', {});
+              start(result.retryAfter);
+            }, 'Check your inbox for the latest verification code.')
+          }
+        />
+      </Row>
+      {task.feedback}
+    </Card>
+  );
+}
+
+const pounds = (kg: number) => Number((kg / 0.45359237).toFixed(2));
 function parseNumber(value: string) {
   if (!value.trim()) return null;
   const n = Number(value);
@@ -91,6 +174,8 @@ export function Edit({
   onboarding?: boolean;
 }) {
   const { profile, preferences } = user;
+  const imperial = preferences.units?.toLowerCase() === 'imperial';
+  const [inFeet, setInFeet] = useState(imperial);
   const [equation, setEquation] = useState(''),
     [activity, setActivity] = useState('');
   const [step, setStep] = useState(0),
@@ -106,8 +191,11 @@ export function Edit({
         .filter(([k]) => k !== 'avatar')
         .map(([k, v]) => [k, String(v ?? '')]),
     ),
+    ...(imperial && profile.weight ? { weight: String(pounds(profile.weight)) } : {}),
+    ...(imperial && profile.targetWeight
+      ? { targetWeight: String(pounds(profile.targetWeight)) }
+      : {}),
     allergies: preferences.allergies.join(', '),
-    language: preferences.language ?? '',
     calorieTarget: String(preferences.calorieTarget ?? ''),
     ...Object.fromEntries(
       Object.entries(preferences.nutritionTargets ?? {}).map(([k, v]) => [k, String(v)]),
@@ -127,7 +215,7 @@ export function Edit({
     />
   );
   async function choose() {
-    const result = await Picker.launchImageLibraryAsync({
+    const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [1, 1],
@@ -145,6 +233,12 @@ export function Edit({
   }
   async function save(skip = false) {
     const num = (k: string) => parseNumber(values[k] ?? '');
+    function kg(key: 'weight' | 'targetWeight') {
+      const value = num(key),
+        old = profile[key];
+      if (!imperial || value == null) return value;
+      return old && pounds(old) === value ? old : Number((value * 0.45359237).toFixed(3));
+    }
     if (!skip) {
       if (step === 0)
         await updateUser({
@@ -161,8 +255,8 @@ export function Edit({
             avatar: avatar ?? null,
             age: num('age'),
             height: num('height'),
-            weight: num('weight'),
-            targetWeight: num('targetWeight'),
+            weight: kg('weight'),
+            targetWeight: kg('targetWeight'),
             gender: values.gender?.trim() || null,
             activityLevel: values.activityLevel || null,
           },
@@ -176,7 +270,8 @@ export function Edit({
               .split(',')
               .map((a) => a.trim())
               .filter(Boolean),
-            language: values.language.trim() || null,
+            // Older saved preferences still inform regional food suggestions.
+            ...(preferences.language ? {} : { language: appLanguage }),
           },
           true,
         );
@@ -234,11 +329,33 @@ export function Edit({
                 : null}
             </>
           ) : null}
-          {field('age', 'Age', true)}
+          {onboarding ? <Verification user={user} /> : null}
+          <MeasurementPicker
+            label="Age"
+            value={values.age ?? ''}
+            change={(v) => change('age', v)}
+            options={Array.from({ length: 130 }, (_, i) => ({
+              label: String(i + 1),
+              value: String(i + 1),
+            }))}
+          />
           {field('gender', 'Gender')}
-          {field('height', 'Height (cm)', true)}
-          {field('weight', 'Weight (kg)', true)}
-          {field('targetWeight', 'Target weight (kg)', true)}
+          <Row>
+            <Copy strong>Height unit</Copy>
+            <Pill label="cm" active={!inFeet} onPress={() => setInFeet(false)} />
+            <Pill label="ft & in" active={inFeet} onPress={() => setInFeet(true)} />
+          </Row>
+          <MeasurementPicker
+            label="Height"
+            value={values.height ?? ''}
+            change={(v) => change('height', v)}
+            options={heightOptions(inFeet, Number(values.height)).map((o) => ({
+              label: o.label,
+              value: String(o.cm),
+            }))}
+          />
+          {field('weight', imperial ? 'Weight (lb)' : 'Weight (kg)', true)}
+          {field('targetWeight', imperial ? 'Target weight (lb)' : 'Target weight (kg)', true)}
           <Title size={18}>Activity level</Title>
           <Row wrap>
             {['Sedentary', 'Light', 'Moderate', 'Active', 'Very active'].map((v) => (
@@ -258,11 +375,17 @@ export function Edit({
           {field('allergies', 'Allergies (comma separated)')}
           <Title size={20}>Your goals</Title>
           <Select items={goals} values={selected} change={setSelected} />
-          {field('language', 'Preferred language')}
+          <Row wrap style={{ justifyContent: 'space-between' }}>
+            <Copy muted>App language</Copy>
+            <Copy strong>{appLanguage}</Copy>
+          </Row>
         </>
       ) : (
         <>
           <Copy muted>Use your personal targets or leave these optional fields blank.</Copy>
+          <Copy muted size={13}>
+            {targetGuide}
+          </Copy>
           {profile.age && profile.age >= 19 && profile.height && profile.weight ? (
             <Card>
               <Title size={18}>Estimate maintenance calories</Title>
@@ -478,8 +601,9 @@ function Security({ back }: { back: () => void }) {
   );
 }
 export function ProfileScreen({ user, back }: { user: User; back: () => void }) {
-  const [section, setSection] = useState<'main' | 'edit' | 'security'>('main'),
-    [token, setToken] = useState('');
+  const [section, setSection] = useState<'main' | 'edit' | 'security'>('main');
+  const imperial = user.preferences.units?.toLowerCase() === 'imperial';
+  const height = user.profile.height ? heightParts(user.profile.height) : null;
   const { preferences: pref, profile } = user,
     task = useAction();
   function settings(body: object) {
@@ -503,45 +627,24 @@ export function ProfileScreen({ user, back }: { user: User; back: () => void }) 
           </Copy>
         </View>
       </Row>
-      {!user.emailVerified ? (
-        <Card>
-          <Title size={18}>Verify email</Title>
-          <Field label="Code from email" value={token} onChangeText={setToken} />
-          <Row>
-            <Action
-              label="Verify"
-              disabled={!token}
-              onPress={() =>
-                task.run(async () => {
-                  await api('/auth/verify-email', { token: token.trim() });
-                  useAccount.setState({ user: await api<User>('/users/me') });
-                })
-              }
-            />
-            <Action
-              label="Resend code"
-              kind="link"
-              onPress={() =>
-                task.run(() => api('/auth/resend-verification', {}), 'Check your inbox.')
-              }
-            />
-          </Row>
-        </Card>
-      ) : null}
+      <Verification user={user} />
       <Card>
         <Title size={20}>Personal details</Title>
         {Object.entries({
           Age: profile.age,
           Gender: profile.gender,
-          'Height (cm)': profile.height,
-          'Weight (kg)': profile.weight,
-          'Target (kg)': profile.targetWeight,
+          [imperial ? 'Height' : 'Height (cm)']:
+            imperial && height ? height.feet + ' ft ' + height.inches + ' in' : profile.height,
+          [imperial ? 'Weight (lb)' : 'Weight (kg)']:
+            imperial && profile.weight ? pounds(profile.weight) : profile.weight,
+          [imperial ? 'Target (lb)' : 'Target (kg)']:
+            imperial && profile.targetWeight ? pounds(profile.targetWeight) : profile.targetWeight,
           Activity: profile.activityLevel,
           Diet: pref.dietary.join(', '),
           Allergies: pref.allergies.join(', '),
           Goals: pref.goals.join(', '),
           'Daily kcal': pref.calorieTarget,
-          Language: pref.language,
+          'App language': appLanguage,
         }).map(([k, v]) => (
           <Row key={k}>
             <Copy muted style={{ flex: 1 }}>
@@ -576,11 +679,7 @@ export function ProfileScreen({ user, back }: { user: User; back: () => void }) 
             />
           ))}
         </Row>
-        <Pill
-          label={'Notifications ' + (pref.notifications ? 'on' : 'off')}
-          active={pref.notifications}
-          onPress={() => settings({ notifications: !pref.notifications })}
-        />
+        <ReportSettings user={user} />
         <Action
           label="Security & privacy"
           kind="ghost"

@@ -25,6 +25,7 @@
     "plugins": [
       "expo-router",
       "expo-font",
+      "expo-notifications",
       [
         "expo-local-authentication",
         { "faceIDPermission": "Use Face ID to unlock your ScanBite session." }

@@ -4,6 +4,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { ScanResults } from '../src/scan/ScanResults';
 import * as Storage from 'expo-secure-store';
 import { Auth } from '../src/Auth';
+import { Edit, ProfileScreen } from '../src/Profile';
+import { DailyIntake, ReportSettings } from '../src/Progress';
 import { useBarcodeScanner } from '../src/scan/useBarcodeScanner';
 import {
   api,
@@ -26,6 +28,7 @@ jest.mock(
   'lucide-react-native',
   () => new Proxy({}, { get: () => jest.requireActual('react-native').View }),
 );
+jest.mock('../src/scan/AnatomyViewer3D', () => ({ AnatomyViewer3D: () => null }));
 jest.mock('expo-camera', () => ({
   useCameraPermissions: () => [{ granted: mockGranted, canAskAgain: true }, mockRequest, jest.fn()],
 }));
@@ -74,6 +77,100 @@ test('login form blocks empty credentials before making a request', async () => 
   fireEvent.press(screen.getByText('Log in'));
   expect(await screen.findByText('Enter your password')).toBeTruthy();
   expect(global.fetch).not.toHaveBeenCalled();
+});
+test.each([undefined, 'Hindi'])(
+  'app language stays English with saved language %s',
+  async (language) => {
+    const user = {
+      id: 'demo',
+      fullName: 'Test User',
+      username: 'demo',
+      email: 'demo@example.test',
+      emailVerified: true,
+      profile: {},
+      preferences: { dietary: [], goals: [], allergies: [], language },
+    };
+    const calls = jest.fn().mockResolvedValue(response(user));
+    global.fetch = calls;
+    if (language) {
+      render(<ProfileScreen user={user} back={jest.fn()} />);
+      expect(screen.getByText('English')).toBeTruthy();
+      fireEvent.press(screen.getByText('Edit details & goals'));
+    } else {
+      render(<Edit user={user} onboarding done={jest.fn()} />);
+    }
+    fireEvent.press(screen.getByText('Save & next'));
+    expect(await screen.findByText('App language')).toBeTruthy();
+    expect(screen.getByText('English')).toBeTruthy();
+    expect(screen.queryByDisplayValue('Hindi')).toBeNull();
+    fireEvent.press(screen.getByText('Save & next'));
+    await screen.findByText('Finish');
+    const [url, request] = calls.mock.calls[1];
+    expect(url).toMatch(/\/users\/me\/preferences$/);
+    expect(JSON.parse(request.body).language).toBe(language ? undefined : 'English');
+  },
+);
+test('daily tracker distinguishes incomplete and measured sugar and highlights a personal limit', () => {
+  render(
+    <DailyIntake
+      data={{
+        waterMl: 0,
+        weekly: [],
+        weights: [],
+        totals: {},
+        bmi: 23.8,
+        intake: [
+          {
+            key: 'addedSugar',
+            name: 'Added sugar',
+            amount: null,
+            unit: 'g',
+            limit: 50,
+            percent: null,
+            missing: 1,
+            source: null,
+            message: 'Check the label.',
+          },
+          {
+            key: 'sugar',
+            name: 'Total sugar',
+            amount: 12,
+            unit: 'g',
+            limit: 10,
+            percent: 120,
+            missing: 0,
+            source: { name: 'Your daily limit', url: '' },
+            message: '2 g over the limit.',
+          },
+        ],
+      }}
+    />,
+  );
+  expect(screen.getByText('— / 50 g')).toBeTruthy();
+  expect(screen.getByText('12 g / 10 g')).toBeTruthy();
+  expect(screen.getByText('2 g over the limit.')).toBeTruthy();
+  expect(screen.getByText(/BMI 23.8/)).toBeTruthy();
+});
+test('report notifications are opt-in and do not request push permission when enabled', async () => {
+  const user = {
+    id: 'demo',
+    username: 'demo',
+    email: 'demo@example.test',
+    fullName: 'Demo',
+    profile: {},
+    emailVerified: true,
+    preferences: { dietary: [], allergies: [], goals: [] },
+  };
+  const calls = jest.fn().mockResolvedValue(response(user));
+  global.fetch = calls;
+  render(<ReportSettings user={user} />);
+  expect(calls).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(screen.getByText('Enable reports')));
+  expect(calls).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(calls.mock.calls[0][1].body)).toMatchObject({
+    notifications: true,
+    reportSchedule: { periods: ['weekly'], hour: 20 },
+  });
 });
 test('manual entry remains interactive when no camera is available', () => {
   const submit = jest.fn();

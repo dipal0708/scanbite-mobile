@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Pressable, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
@@ -165,6 +166,14 @@ function Nav({ page, go }: { page: Page; go: (p: Page) => void }) {
   );
 }
 const empty = (): Details => ({ source: 'manual', images: [] });
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
 function Workspace() {
   const user = useAccount((s) => s.user),
     scan = useScan(apiUrl),
@@ -186,6 +195,18 @@ function Workspace() {
       ? 'vegetarian'
       : 'none';
   const setDiet = scan.setDiet;
+  useEffect(() => {
+    if (!user?.id) return;
+    function openReport(response: Notifications.NotificationResponse | null) {
+      if (response?.notification.request.content.data?.screen !== 'progress') return;
+      go('dashboard');
+      invalidate();
+      Notifications.clearLastNotificationResponse();
+    }
+    const subscription = Notifications.addNotificationResponseReceivedListener(openReport);
+    openReport(Notifications.getLastNotificationResponse());
+    return () => subscription.remove();
+  }, [user?.id]);
   useEffect(() => setDiet(diet), [diet, setDiet]);
   function start(next: Page = 'scan', initial = '') {
     scan.reset();

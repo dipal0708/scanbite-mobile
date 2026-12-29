@@ -6,6 +6,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { api, login, unlock, useAccount } from './api';
+import { useCooldown } from '../contracts/use-cooldown';
 import {
   Action,
   Copy,
@@ -76,6 +77,8 @@ const visible: Record<Mode, (keyof typeof fields)[]> = {
   verify: ['token'],
 };
 export function Auth() {
+  const [resetEmail, setResetEmail] = useState('');
+  const { seconds, start } = useCooldown();
   const [mode, setMode] = useState<Mode>('login'),
     [hint, setHint] = useState('');
   const p = usePalette(),
@@ -108,6 +111,8 @@ export function Auth() {
       else if (mode === 'login') await login('/auth/login', { identifier, password });
       else if (mode === 'forgot') {
         await api('/auth/forgot-password', { email });
+        setResetEmail(email);
+        start();
         change('reset', 'If an account exists, a reset code has been sent to your email.');
       } else {
         await api(
@@ -163,6 +168,25 @@ export function Auth() {
         <Title size={33}>{modes[mode]}</Title>
         {signin ? <Copy muted>Scan a label, check the facts and find a better bite.</Copy> : null}
         {hint ? <Copy strong>{hint}</Copy> : null}
+        {mode === 'reset' ? (
+          <Copy muted>
+            Check your spam folder too. Codes expire after 15 minutes. Resetting signs you out on
+            all devices and removes passkeys.
+          </Copy>
+        ) : null}
+        {mode === 'reset' && resetEmail ? (
+          <Action
+            kind="link"
+            label={seconds ? 'Resend in ' + seconds + 's' : 'Resend reset code'}
+            disabled={task.busy || seconds > 0}
+            onPress={() =>
+              task.run(async () => {
+                await api('/auth/forgot-password', { email: resetEmail });
+                start();
+              }, 'If the account exists, check your inbox for a new code.')
+            }
+          />
+        ) : null}
         <Notice text={warning} />
         {visible[mode].map((name) => (
           <Controller

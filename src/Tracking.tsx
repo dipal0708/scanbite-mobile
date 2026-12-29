@@ -42,6 +42,7 @@ import {
   usePalette,
 } from './ui';
 import { macros } from './Profile';
+import { DailyIntake, HabitProgress, Inbox } from './Progress';
 import { BodyGraph, Comparison, serving, SmartSwap } from './scan/ScanResults';
 import { replacementPreviewReady } from './scan/bodyGraph';
 import { bodyGraphCopy as bodyCopy } from './locales/en';
@@ -140,6 +141,7 @@ export function Dashboard({
     p = usePalette(),
     task = useAction(),
     [weight, setWeight] = useState(''),
+    [inbox, setInbox] = useState(false),
     [track, setTrack] = useState(false);
   const summary = useQuery({
     queryKey: ['summary', date],
@@ -153,6 +155,9 @@ export function Dashboard({
   });
   const data = summary.data,
     items = recent.data?.items;
+  const visible = Object.entries(macros).filter(
+    ([k]) => !data?.intake?.some((row) => row.key === k),
+  );
   const goal = user.preferences.calorieTarget,
     kcal = data?.totals.energy,
     percentage = goal && kcal != null ? Math.round((kcal * 100) / goal) : 0;
@@ -164,20 +169,7 @@ export function Dashboard({
           <Copy muted>Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}</Copy>
           <Title size={30}>Hi, {user.fullName.split(' ')[0]}</Title>
         </View>
-        <CircleButton
-          icon={Bell}
-          label="Notifications"
-          onPress={() =>
-            Alert.alert(
-              'Notifications',
-              !user.preferences.notifications
-                ? 'Notifications are off. Enable them in your profile.'
-                : !user.emailVerified
-                  ? 'Verify your email in My Profile.'
-                  : 'You’re up to date.',
-            )
-          }
-        />
+        <CircleButton icon={Bell} label="Notifications" onPress={() => setInbox(!inbox)} />
         <Avatar onPress={() => go('profile')} />
       </Row>
       <Copy muted size={14}>
@@ -187,6 +179,7 @@ export function Dashboard({
           month: 'long',
         })}
       </Copy>
+      {inbox ? <Inbox settings={() => go('profile')} /> : null}
       <Notice text={summary.error?.message ?? recent.error?.message} />
       {summary.isError || recent.isError ? (
         <Action label="Retry" kind="ghost" onPress={invalidate} />
@@ -252,11 +245,13 @@ export function Dashboard({
           onPress={() => go('favourites')}
         />
       </Row>
+      {data ? <DailyIntake data={data} /> : null}
+      <HabitProgress />
       {data ? (
         <Card>
           <Title size={20}>Today’s nutrition</Title>
           <Row wrap style={{ justifyContent: 'space-between', rowGap: 16 }}>
-            {Object.entries(macros).map(([key, name], i) => {
+            {visible.map(([key, name], i) => {
               const actual = data.totals[key],
                 target = user.preferences.nutritionTargets?.[key];
               return (
@@ -266,9 +261,10 @@ export function Dashboard({
                   </Copy>
                   <Copy strong>
                     {actual == null ? '—' : Number(actual.toFixed(1))}
-                    {target ? ' / ' + target : ''} {key === 'sodium' ? 'mg' : 'g'}
+                    {data.missing?.includes(key) ? '*' : ''}
+                    {target != null ? ' / ' + target : ''} {key === 'sodium' ? 'mg' : 'g'}
                   </Copy>
-                  {target && actual != null ? (
+                  {target && actual != null && !data.missing?.includes(key) ? (
                     <Progress
                       percent={(100 * actual) / target}
                       fill={['#77B65E', '#DB974D', '#9180DC', '#4BA89B', '#DD799C', '#B2995D'][i]}
@@ -278,9 +274,9 @@ export function Dashboard({
               );
             })}
           </Row>
-          {data.missing?.length ? (
+          {visible.some(([key]) => data.missing?.includes(key)) ? (
             <Copy muted size={12}>
-              Totals are partial where values are missing. — means unknown.
+              * Some logged foods lack this value. — means unknown.
             </Copy>
           ) : null}
         </Card>
@@ -461,6 +457,10 @@ function DiaryRow({ item }: { item: DiaryEntry & { estimated?: boolean } }) {
 export function Diary({ back, scan }: { back: () => void; scan: () => void }) {
   const [offset, setOffset] = useState(0),
     date = localDay(offset);
+  const summary = useQuery({
+    queryKey: ['summary', date],
+    queryFn: () => api<Summary>('/dashboard/summary?date=' + date),
+  });
   const diary = useQuery({
     queryKey: ['diary', date],
     queryFn: () => api<DiaryEntry[]>('/diary?date=' + date),
@@ -483,6 +483,8 @@ export function Diary({ back, scan }: { back: () => void; scan: () => void }) {
         </Card>
       ) : null}
       <Action icon={ScanLine} label="Scan food" onPress={scan} />
+      <Notice text={summary.error?.message} />
+      {summary.data ? <DailyIntake data={summary.data} date={offset ? date : undefined} /> : null}
     </Screen>
   );
 }

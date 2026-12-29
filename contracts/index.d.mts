@@ -1,3 +1,47 @@
+export function heightOptions(imperial: boolean, saved?: number): { cm: number; label: string }[];
+export const reportPeriods: readonly ['daily', 'weekly', 'monthly', 'quarterly'];
+export type ReportPeriod = (typeof reportPeriods)[number];
+export const periodLabels: Record<ReportPeriod, string>;
+export const scoreGuide: string;
+export const targetGuide: string;
+export function progressPath(period: ReportPeriod): string;
+export function reportSummary(report: HabitReport): string;
+export function intakeText(row: IntakeLine): string;
+export type ReportSchedule = { periods: ReportPeriod[]; hour: number; zone: string };
+export type IntakeLine = {
+  key: string;
+  name: string;
+  amount: number | null;
+  unit: string;
+  limit: number | null;
+  percent: number | null;
+  source: { name: string; url: string } | null;
+  missing: number;
+  message: string;
+};
+export type HabitReport = {
+  intake?: IntakeLine[];
+  period: ReportPeriod;
+  from: string;
+  through: string;
+  days: number;
+  logged: number;
+  entries: number;
+  estimated: number;
+  streak: number;
+  scans: number;
+  scoredScans: number;
+  averageProductScore: number | null;
+  score: number | null;
+  change: number | null;
+  goalsMet: number;
+  goalsChecked: number;
+  unknown: number;
+  badges: string[];
+};
+export type ReportInbox = { reports: HabitReport[]; pushEnabled: boolean };
+export function heightCm(feet: number, inches: number): number;
+export function heightParts(cm: number): { feet: number; inches: number };
 export type Diet = 'none' | 'vegetarian' | 'vegan';
 export type Goal = 'addedSugar' | 'sodium' | 'fiber' | 'protein';
 export type Nutrition = {
@@ -21,6 +65,7 @@ export type Catalog = {
 };
 export type Scan = { barcode: string; diet: Diet; label: string };
 export type Analysis = {
+  labelWarnings?: string[];
   healthScore?: number;
   assessment?: { method: string; positives: string[]; concerns: string[]; limitations: string[] };
   ingredients?: {

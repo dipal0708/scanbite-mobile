@@ -206,8 +206,8 @@ export function LabelReview({ scan, details, update, back, submit, busy, add }: 
           placeholder={'Ingredients: …\nServing size: … g\nPer serving\n… kcal\nProtein … g'}
         />
         <Copy muted size={13}>
-          Check ingredients, serving size, units and every number. Put “Per serving” or “Per 100 g”
-          above the values. Leave unknowns blank.
+          Check ingredients, serving size and units. Put “Per serving”, “Per 100 g” or “Per 100 ml”
+          above each column. Keep total sugar and added sugar separate. Leave unknowns blank.
         </Copy>
         {scan.original ? (
           <Action

@@ -8,6 +8,10 @@ Label photos stay on the device and ML Kit extracts editable text. Product revie
 
 ## API rollout and privacy
 
+The Profile and onboarding pickers store centimetres and kilograms, including when displaying feet, inches and pounds. The interface is English. Dashboard and Diary show daily sodium, added sugar and total sugar. Use the dashboard bell to read reports and My Profile to select periods and local time.
+
+Rebuild the native app with the picker and notifications packages, an EAS project ID and [Expo push credentials](https://docs.expo.dev/push-notifications/push-notifications-setup/). Local builds may supply the public project ID through `EXPO_PUBLIC_EAS_PROJECT_ID`. Confirm the notification channel, permission denial, delivery and sign-out on a physical device. Push is opt-in per signed-in session. Without credentials, reports remain available in the app.
+
 The Render URL is the existing public API. Deploy compatible server changes and run migrations before releasing these clients. On an older API, guest label analysis is still available. The account, history, dashboard, Smart Swap and food photo routes need the updated API. Use a development database for tests, configure SMTP for verification and password reset, and configure Gemini for food photo estimates.
 
 An access token stays in memory. SecureStore holds the rotating refresh token. Enable Face ID or fingerprint unlock in **My Profile → Security & privacy** on a supported device. Enrollment changes and unlock failures require a password. A device enrollment does not register a server passkey. Exports use the device share sheet and delete the local temporary JSON file afterward. Sign out to clear app session storage and cached account queries.

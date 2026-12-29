@@ -17,6 +17,7 @@ export type Preferences = {
   language?: string;
   units?: string;
   notifications?: boolean;
+  reportSchedule?: import('@scanbite/contracts').ReportSchedule;
   theme?: 'light' | 'dark' | 'system';
   calorieTarget?: number;
   nutritionTargets?: Record<string, number>;
@@ -68,6 +69,9 @@ export type DiaryEntry = {
   date: string;
 };
 export type Summary = {
+  intake?: import('@scanbite/contracts').IntakeLine[];
+  bmi?: number | null;
+  estimated?: number;
   totals: Record<string, number>;
   waterMl: number;
   weights: { weight: number; date: string }[];
